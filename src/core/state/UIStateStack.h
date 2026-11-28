@@ -74,6 +74,8 @@ public:
     return false;
   }
 
+  bool change_pending() const { return changed_; }
+
   // change-tracking
   bool ui_changed() { return std::exchange(changed_, false); }
 

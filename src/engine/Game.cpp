@@ -890,14 +890,30 @@ bool Game::init(int display_height, const GameOptions& options) {
   return true;
 }
 
+void Game::redraw_next_frame(Renderable& renderable) {
+  for (const LayerInfo& layer : renderable.get_layers()) {
+    layer.view->mark_dirty();
+  }
+}
+
+Game::CaptureView Game::view_for_capture(GameState& gs) {
+  if (current_view_ && !gs.ui().change_pending()) {
+    return {nullptr, current_view_.get()};
+  }
+  auto rebuilt = ViewFactory::create(context, gs).view;
+  View* view = rebuilt.get();
+  return {std::move(rebuilt), view};
+}
+
 bool Game::capture_screenshot(GameState& gs, const std::string& path) {
   TemporaryStatusPanel status(context, gs);
 
-  auto result = ViewFactory::create(context, gs);
+  const CaptureView capture = view_for_capture(gs);
+  View* view = capture.view;
   bool saved = false;
-  if (result.view) {
+  if (view) {
     Renderer renderer(sdl_, display_height_);
-    renderer.add_layers(result.view.get());
+    renderer.add_layers(view);
     if (tutorial_layer_ && gs.tutorial().active()) {
       renderer.add_layers(tutorial_layer_);
     }
@@ -905,6 +921,10 @@ bool Game::capture_screenshot(GameState& gs, const std::string& path) {
     renderer.with_current_frame([&](SDL_Surface* surface) {
       saved = engine::save_screenshot(surface, path);
     });
+    redraw_next_frame(*view);
+    if (tutorial_layer_) {
+      redraw_next_frame(*tutorial_layer_);
+    }
   }
 
   return saved;
@@ -913,14 +933,15 @@ bool Game::capture_screenshot(GameState& gs, const std::string& path) {
 bool Game::write_screen_as_vga(GameState& gs, const std::string& path) {
   TemporaryStatusPanel status(context, gs);
 
-  auto result = ViewFactory::create(context, gs);
-  if (!result.view) {
+  const CaptureView capture = view_for_capture(gs);
+  View* view = capture.view;
+  if (!view) {
     return false;
   }
 
   Surface surface(DisplayConstants::SCREEN_WIDTH,
                   DisplayConstants::SCREEN_HEIGHT, gfx::PaletteHandle{0});
-  for (const LayerInfo& layer : result.view->get_layers()) {
+  for (const LayerInfo& layer : view->get_layers()) {
     Surface layer_surface(layer.area.w, layer.area.h, gfx::PaletteHandle{0});
     RenderContext render_context{&layer_surface};
     layer.view->render(render_context);

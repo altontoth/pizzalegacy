@@ -69,8 +69,15 @@ private:
     bool redraw_requested = false;
   };
 
+  struct CaptureView {
+    std::unique_ptr<View> rebuilt;
+    View* view;
+  };
+
   bool init(int display_height, const GameOptions& options);
   Renderable* change_state(GameState& gs);
+  static void redraw_next_frame(Renderable& renderable);
+  CaptureView view_for_capture(GameState& gs);
   void apply_fullscreen(bool enabled);
   void load_game_data();
   bool enforce_aspect_ratio(SDL_Window*, int, int);
