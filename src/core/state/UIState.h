@@ -10,11 +10,13 @@
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <variant>
 #include <vector>
 #include "core/GameTypes.h"
+#include "core/character/Character.h"
 #include "core/city/CityViewCommon.h"
 #include "core/common/Ids.h"
 #include "core/conversations/MafiaLine.h"
@@ -29,6 +31,7 @@
 #include "core/restaurant/RestaurantTypes.h"
 #include "core/state/AnimatedStatsScreen.h"
 #include "core/state/CompetitionSession.h"
+#include "core/state/StaffScreen.h"
 #include "core/state/ViewerType.h"
 #include "core/supply/IngredientBatch.h"
 #include "core/supply/Supplier.h"
@@ -54,7 +57,6 @@ struct ScreenTag {
     MissionSelect,
 
     Advertising,
-    StaffView,
     Newspaper,
   };
 
@@ -110,6 +112,14 @@ struct RestaurantViewState {
   std::optional<SupplierType> return_to_supplier_type = std::nullopt;
   bool reopen_restaurant = false;
   bool kitchen_view = false;
+};
+struct StaffShown {
+  StaffScreen screen = StaffScreen::OVERVIEW;
+  core::character::JobRole job = core::character::JobRole::CHEF;
+  std::size_t applicant_index = 0;
+};
+struct StaffViewState {
+  std::shared_ptr<StaffShown> shown = std::make_shared<StaffShown>();
 };
 struct PizzaDesignShown {
   PizzaDesignMode mode = PizzaDesignMode::Recipes;
@@ -319,6 +329,6 @@ using UIState = std::variant<
     TerminalState, SupplierContractState, PlayerTurnCardState,
     FullscreenStatusState, WinSequenceState, MafiaMissionViewState,
     MarketResearchState, StatsRestaurantsState, PlayerProfileState,
-    GameOverState, MaestroMessageState, OptionsMenuState,
+    GameOverState, MaestroMessageState, OptionsMenuState, StaffViewState,
     // nothing on screen:
     std::monostate>;

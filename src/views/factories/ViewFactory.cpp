@@ -266,9 +266,6 @@ ViewFactory::Result ViewFactory::create(GameContext& context, GameState& gs) {
             case K::Advertising:
               view = std::make_unique<Advertising>(context, gs);
               break;
-            case K::StaffView:
-              view = std::make_unique<StaffView>(context, gs);
-              break;
             case K::Newspaper:
               view = std::make_unique<Newspaper>(context, gs);
               break;
@@ -486,6 +483,9 @@ ViewFactory::Result ViewFactory::create(GameContext& context, GameState& gs) {
           [&](const StatsRestaurantsState& srs) {
             view =
                 std::make_unique<StatsRestaurants>(context, gs, srs.player_id);
+          },
+          [&](const StaffViewState& svs) {
+            view = std::make_unique<StaffView>(context, gs, svs.shown);
           },
           [&](const AnimatedStatsState& ass) {
             view = std::make_unique<AnimatedStats>(context, gs, ass.id,

@@ -224,6 +224,9 @@ void AnimatedStats::create_buttons() {
       }
       else {
         current_screen_ = screen;
+        if (auto* top = state_.ui().top_as<AnimatedStatsState>()) {
+          top->screen = screen;
+        }
         mark_dirty();
         Logger::debug("Switched to animated stats screen: {}",
                       static_cast<int>(screen));
