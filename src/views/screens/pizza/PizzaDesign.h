@@ -89,6 +89,7 @@ private:
   void load_user_recipe_for_debug(int number);
   void load_standard_for_debug(int number);
   void change_active_key(RecipeKey change_active_key);
+  void show_selection_status();
   void open_cook_book(core::food::StandardPizza cp);
   void add_pizza_main_panel_item();
   void update_status_ingredient();

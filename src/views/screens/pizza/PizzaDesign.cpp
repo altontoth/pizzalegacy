@@ -126,9 +126,7 @@ PizzaDesign::PizzaDesign(GameContext& context, GameState& state,
     }
   }
   else {
-    status_.show_restaurant({.state = &state_,
-                             .rest = state_.active_restaurant(),
-                             .label = "RECIPES"});
+    show_selection_status();
   }
 }
 
@@ -724,6 +722,11 @@ const Pizza* PizzaDesign::current_pizza() const {
 
 void PizzaDesign::change_active_key(RecipeKey active_key) {
   active_key_ = active_key;
+  show_selection_status();
+  publish_shown();
+}
+
+void PizzaDesign::show_selection_status() {
   const auto& recipes = competing_player()->recipes();
   if (std::holds_alternative<core::RecipeId>(*active_key_)) {
     auto id = std::get<core::RecipeId>(*active_key_);
@@ -734,12 +737,21 @@ void PizzaDesign::change_active_key(RecipeKey active_key) {
     status_.show_pizza({.state = &state_,
                         .wip_pizza = (bake_ ? &bake_->working : nullptr),
                         .recipe = r});
+    return;
   }
-  else if (auto* rest = state_.active_restaurant()) {
+  if (std::holds_alternative<core::food::StandardPizza>(*active_key_)) {
+    const auto cp = std::get<core::food::StandardPizza>(*active_key_);
+    const auto& slot = recipes.standard[to_index(cp)];
+    if (slot.created()) {
+      status_.show_pizza(
+          {.state = &state_, .wip_pizza = nullptr, .recipe = &*slot.recipe});
+      return;
+    }
+  }
+  if (auto* rest = state_.active_restaurant()) {
     status_.show_restaurant(
         {.state = &state_, .rest = rest, .label = "RECIPES"});
   }
-  publish_shown();
 }
 
 void PizzaDesign::open_cook_book(core::food::StandardPizza cp) {
