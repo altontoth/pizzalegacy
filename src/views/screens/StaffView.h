@@ -9,6 +9,8 @@
 #include "core/character/Staff.h"
 #include "core/restaurant/Restaurant.h"
 #include "core/state/InterruptionRate.h"
+#include "core/state/StaffScreen.h"
+#include "core/state/UIState.h"
 #include "engine/geom/Spaces.h"
 #include "resources/Blitmap.h"
 #include "views/base/RestaurantSubView.h"
@@ -16,18 +18,13 @@
 #include "views/ui/CardSlider.h"
 
 #include <functional>
-
-enum class StaffScreen {
-  OVERVIEW,
-  APPLICANT_CARD,
-  APPLICATIONS,
-  TRAINING,
-};
+#include <memory>
 
 class StaffView : public RestaurantSubView {
 public:
   static constexpr int PANEL_SPACE_ON_TOP = 16;
-  StaffView(GameContext& context, GameState& state);
+  StaffView(GameContext& context, GameState& state,
+            std::shared_ptr<StaffShown> shown);
   void tick() override;
   void render(const RenderContext& ctx) override;
   InterruptionRate interruption_rate() const override {
@@ -83,12 +80,11 @@ private:
   Surface create_staff_overview(Restaurant* r);
   Surface create_staff_slots(Restaurant* r);
   void load_applicant_pool();
-  void show_applicant_card(core::character::JobRole role);
+  void show_applicant_card();
   Surface make_card(core::character::JobRole role, std::size_t idx);
 
   Blitmap<Blitmap3Icon>& blitmap3_;
-  StaffScreen screen_{StaffScreen::OVERVIEW};
-  core::character::JobRole job_{core::character::JobRole::CHEF};
+  std::shared_ptr<StaffShown> shown_;
   std::optional<Surface> top_bar_;
   std::optional<Surface> empty_card_surface_;
   std::optional<Surface> empty_staff_slots_surface_;
@@ -100,11 +96,6 @@ private:
   std::unordered_map<core::character::JobRole,
                      std::vector<core::character::CharacterData*>>
       applicant_pool_;
-  // which candidate index is currently on screen for each role
-  std::unordered_map<core::character::JobRole, std::size_t> applicant_cursor_{
-      {{core::character::JobRole::CHEF, 0},
-       {core::character::JobRole::WAITER, 0},
-       {core::character::JobRole::MANAGER, 0}}};
   std::optional<int> pressed_settings_row_;
   std::optional<int> pressed_training_row_;
 };

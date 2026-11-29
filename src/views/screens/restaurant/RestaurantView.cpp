@@ -440,12 +440,12 @@ void RestaurantView::set_up_buttons() {
                                  SupplierType::FURNITURE);
                            });
 
-  input_panel_->add_button(
-      Icon::CHARACTER2, ButtonType::Square, ButtonPosition::MiddleCenter,
-      "Staff", [this]() {
-        state_.pending_screen_charge(staff_screen_charge_blocks);
-        state_.ui().push_screen(ScreenTag::Kind::StaffView);
-      });
+  input_panel_->add_button(Icon::CHARACTER2, ButtonType::Square,
+                           ButtonPosition::MiddleCenter, "Staff", [this]() {
+                             state_.pending_screen_charge(
+                                 staff_screen_charge_blocks);
+                             state_.ui().push<StaffViewState>();
+                           });
 
   input_panel_->add_button(
       Icon::PARCHMENT, ButtonType::Square, ButtonPosition::MiddleRight,

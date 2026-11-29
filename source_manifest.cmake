@@ -498,6 +498,7 @@ set(PLEGACY_HEADERS
     src/core/state/MilestoneTracker.h
     src/core/state/Overloaded.h
     src/core/state/RealEstate.h
+    src/core/state/StaffScreen.h
     src/core/state/TurnOrchestrator.h
     src/core/state/TurnPipeline.h
     src/core/state/TurnPresenter.h

@@ -122,9 +122,12 @@ static constexpr int MS_GAP_BEFORE_BEHAVIOR = 36;
 static constexpr int hire_time_blocks = 4;
 static constexpr int applicant_exit_time_blocks = 1;
 
-StaffView::StaffView(GameContext& context, GameState& state)
+StaffView::StaffView(GameContext& context, GameState& state,
+                     std::shared_ptr<StaffShown> shown)
     : RestaurantSubView(context, state, state.active_restaurant()->id()),
-      blitmap3_(context_.blitmap->get<Blitmap3Icon>()) {
+      blitmap3_(context_.blitmap->get<Blitmap3Icon>()),
+      shown_(std::move(shown)) {
+  *shown_ = StaffShown{};
   load_applicant_pool();
   create_input_panel();
   // When a card finishes sliding away, drop the selection and return to the
@@ -132,7 +135,7 @@ StaffView::StaffView(GameContext& context, GameState& state)
   card_slider_.on_hidden([this] {
     selected_slot_index_.reset();
     pressed_training_row_.reset();
-    if (screen_ != StaffScreen::OVERVIEW) {
+    if (shown_->screen != StaffScreen::OVERVIEW) {
       change_screen(StaffScreen::OVERVIEW);
     }
   });
@@ -148,8 +151,8 @@ StaffView::StaffView(GameContext& context, GameState& state)
         }
         if (ie.type == views::ui::InteractionEvent::Type::Scroll) {
           const bool on_applicant_screen =
-              screen_ == StaffScreen::APPLICANT_CARD ||
-              screen_ == StaffScreen::APPLICATIONS;
+              shown_->screen == StaffScreen::APPLICANT_CARD ||
+              shown_->screen == StaffScreen::APPLICATIONS;
           if (!on_applicant_screen) {
             return;
           }
@@ -184,11 +187,11 @@ void StaffView::render(const RenderContext& ctx) {
 
   // Build the base surface based on job type
   // Don't show title when viewing applicant cards or applications
-  bool show_title = (screen_ != StaffScreen::APPLICANT_CARD &&
-                     screen_ != StaffScreen::APPLICATIONS);
+  bool show_title = (shown_->screen != StaffScreen::APPLICANT_CARD &&
+                     shown_->screen != StaffScreen::APPLICATIONS);
 
   Surface surface = [&]() -> Surface {
-    if (job_ == core::character::JobRole::MANAGER) {
+    if (shown_->job == core::character::JobRole::MANAGER) {
       // Manager-specific layout: single slot + settings panel
       std::string title = show_title ? "manager" : "";
       return SurfaceBuilder::create(views::base::MAIN_PANEL_WIDTH,
@@ -202,7 +205,8 @@ void StaffView::render(const RenderContext& ctx) {
     // Chef/Waiter layout: 6 slots + stats overview
     std::string title;
     if (show_title) {
-      title = (job_ == core::character::JobRole::CHEF) ? "chefs" : "waiters";
+      title =
+          (shown_->job == core::character::JobRole::CHEF) ? "chefs" : "waiters";
     }
     return SurfaceBuilder::create(views::base::MAIN_PANEL_WIDTH,
                                   views::base::MAIN_PANEL_HEIGHT)
@@ -221,14 +225,14 @@ void StaffView::render(const RenderContext& ctx) {
 
   // Add interaction items for staff slots (only on overview screen when no card
   // is animating)
-  if (screen_ == StaffScreen::OVERVIEW && card_slider_.idle()) {
+  if (shown_->screen == StaffScreen::OVERVIEW && card_slider_.idle()) {
     constexpr int slot_start_y =
         TOP_BAR_HEIGHT + 20; // Matches create_staff_slots
     constexpr int slot_height = 25;
     constexpr int slot_width =
         views::base::MAIN_PANEL_WIDTH - 22; // Full width minus margins
 
-    if (job_ == core::character::JobRole::MANAGER) {
+    if (shown_->job == core::character::JobRole::MANAGER) {
       // Single manager slot
       const auto& manager_opt = restaurant->manager();
       if (manager_opt.has_value()) {
@@ -244,20 +248,20 @@ void StaffView::render(const RenderContext& ctx) {
     }
     else {
       // Chef/Waiter slots (6 slots)
-      const auto& staff_array = staff_array_for(*restaurant, job_);
+      const auto& staff_array = staff_array_for(*restaurant, shown_->job);
 
       for (size_t i = 0; i < staff_array.size(); ++i) {
         if (staff_array[i].has_value()) {
           int slot_y = slot_start_y + (static_cast<int>(i) * slot_height);
           ViewRect slot_rect{11, slot_y, slot_width, slot_height};
-          std::string label = job_ == core::character::JobRole::CHEF
+          std::string label = shown_->job == core::character::JobRole::CHEF
                                   ? "Chef slot " + std::to_string(i)
                                   : "Waiter slot " + std::to_string(i);
           interactions_.create_frame_item(
               slot_rect, label, [this, i](views::ui::InteractionEvent ie) {
                 if (ie.type == views::ui::InteractionEvent::Type::Click &&
                     ie.button == views::ui::MouseButton::Left) {
-                  on_staff_slot_clicked(job_, static_cast<int>(i));
+                  on_staff_slot_clicked(shown_->job, static_cast<int>(i));
                 }
               });
         }
@@ -266,13 +270,13 @@ void StaffView::render(const RenderContext& ctx) {
   }
 
   // Manager settings toggle button interactions
-  if (job_ == core::character::JobRole::MANAGER &&
-      screen_ == StaffScreen::OVERVIEW && card_slider_.idle()) {
+  if (shown_->job == core::character::JobRole::MANAGER &&
+      shown_->screen == StaffScreen::OVERVIEW && card_slider_.idle()) {
     draw_manager_settings_interactions();
   }
 
   // Training course buttons (only once the card has finished sliding up)
-  if (screen_ == StaffScreen::TRAINING && card_slider_.settled()) {
+  if (shown_->screen == StaffScreen::TRAINING && card_slider_.settled()) {
     draw_training_interactions();
   }
 
@@ -281,7 +285,7 @@ void StaffView::render(const RenderContext& ctx) {
 
   // While a training button is held down, overlay the pressed (flipped-bevel)
   // sprite over its resting one. Only meaningful when the card sits still.
-  if (screen_ == StaffScreen::TRAINING && pressed_training_row_ &&
+  if (shown_->screen == StaffScreen::TRAINING && pressed_training_row_ &&
       card_slider_.settled()) {
     auto pressed = blitmap3_.icon_surface(Blitmap3Icon::DIFFERENT_GRAY_BOX);
     int row_y = TRAINING_COURSE_Y0 + (*pressed_training_row_ * TRAINING_ROW_H);
@@ -665,8 +669,8 @@ Surface StaffView::create_staff_overview(Restaurant* r) {
   }
 
   // Gather stats from the staff array matching the current job tab
-  bool is_chef = (job_ == core::character::JobRole::CHEF);
-  auto& staff_array = staff_array_for(*r, job_);
+  bool is_chef = (shown_->job == core::character::JobRole::CHEF);
+  auto& staff_array = staff_array_for(*r, shown_->job);
 
   int count = is_chef ? r->count_cooks() : r->count_waiters();
   int total_capacity = 0;
@@ -733,8 +737,9 @@ Surface StaffView::create_staff_overview(Restaurant* r) {
 }
 
 Surface StaffView::create_staff_slots(Restaurant* r) {
-  const int num_slots =
-      (job_ == core::character::JobRole::MANAGER) ? 1 : NUMBER_OF_STAFF_SLOTS;
+  const int num_slots = (shown_->job == core::character::JobRole::MANAGER)
+                            ? 1
+                            : NUMBER_OF_STAFF_SLOTS;
 
   if (!empty_staff_slots_surface_) {
     auto bg_surf = blitmap3_.icon_surface(Blitmap3Icon::BLACK_GREEN_BG);
@@ -789,7 +794,7 @@ Surface StaffView::create_staff_slots(Restaurant* r) {
                                   FontFace::CSTANDAR, TEXT_COLOR_BLACK);
 
   // Render staff data into slots
-  if (job_ == core::character::JobRole::MANAGER) {
+  if (shown_->job == core::character::JobRole::MANAGER) {
     auto& manager = r->manager();
     std::string name = manager.has_value()
                            ? manager->character().first_name() + " " +
@@ -817,7 +822,7 @@ Surface StaffView::create_staff_slots(Restaurant* r) {
     }
   }
   else {
-    const auto& staff_array = staff_array_for(*r, job_);
+    const auto& staff_array = staff_array_for(*r, shown_->job);
 
     for (size_t i = 0; i < staff_array.size(); ++i) {
       const auto& staff = staff_array[i];
@@ -873,7 +878,7 @@ Surface StaffView::create_data_card(const Staff& staff) {
 Surface StaffView::create_data_card(core::character::CharacterData* character,
                                     core::character::JobRole role) {
   return create_data_card_impl(*character, *character,
-                               character->starting_payment(job_),
+                               character->starting_payment(shown_->job),
                                to_string(role));
 }
 
@@ -961,12 +966,12 @@ Staff* StaffView::selected_staff() {
     return nullptr;
   }
 
-  if (job_ == core::character::JobRole::MANAGER) {
+  if (shown_->job == core::character::JobRole::MANAGER) {
     auto& manager = restaurant->manager();
     return manager.has_value() ? &manager.value() : nullptr;
   }
 
-  auto& staff_array = staff_array_for(*restaurant, job_);
+  auto& staff_array = staff_array_for(*restaurant, shown_->job);
   int slot = *selected_slot_index_;
   if (slot >= 0 && slot < static_cast<int>(staff_array.size()) &&
       staff_array[slot].has_value()) {
@@ -984,16 +989,16 @@ Surface StaffView::create_training_card(const Staff& staff) {
 
   // Bar for the skill relevant to this job role.
   constexpr int name_x = 160;
-  int score = relevant_skill_value(character, job_);
+  int score = relevant_skill_value(character, shown_->job);
   StatBar statbar(context_.blitmap, context_.font);
-  auto bar = statbar.create_stat_bar(skill_label(job_), score);
+  auto bar = statbar.create_stat_bar(skill_label(shown_->job), score);
   card.blit_masked(bar, ViewPoint{name_x - 8, 96});
 
   // List of available courses. A gray button sits in front of every course
   // the staff member currently qualifies for (score >= required level); an
   // ineligible course shows the same row, just without the button.
   auto gray_button = blitmap3_.icon_surface(Blitmap3Icon::GRAY_BOX);
-  auto courses = TrainingFactory::trainings_for(job_);
+  auto courses = TrainingFactory::trainings_for(shown_->job);
 
   // Column-header row.
   context_.font->render_line_onto(card, "course name    scores  costs days",
@@ -1065,9 +1070,9 @@ void StaffView::draw_training_interactions() {
     return;
   }
 
-  int score = relevant_skill_value(staff->character(), job_);
+  int score = relevant_skill_value(staff->character(), shown_->job);
   auto gray_button = blitmap3_.icon_surface(Blitmap3Icon::GRAY_BOX);
-  auto courses = TrainingFactory::trainings_for(job_);
+  auto courses = TrainingFactory::trainings_for(shown_->job);
 
   int row = 0;
   int y = TRAINING_COURSE_Y0;
@@ -1137,7 +1142,7 @@ StaffView::load_application_text(uint8_t character_id) {
 
 Surface StaffView::create_application_card(uint8_t character_id) {
   auto* char_data = CharacterFactory::create_character(character_id);
-  auto card = create_empty_card(to_string(job_));
+  auto card = create_empty_card(to_string(shown_->job));
 
   views::helpers::draw_framed_portrait(card, *char_data, {8, 30});
   draw_card_name(card, char_data->first_name, char_data->last_name);
@@ -1243,7 +1248,7 @@ void StaffView::handle_left_mouse_click(ViewPoint /*p*/) {
 
   // If a hired employee card is visible on overview, clicking anywhere closes
   // it
-  if (screen_ == StaffScreen::OVERVIEW && card_slider_.settled() &&
+  if (shown_->screen == StaffScreen::OVERVIEW && card_slider_.settled() &&
       selected_slot_index_.has_value()) {
     card_slider_.dismiss();
     // Selection is cleared by the slider's on_hidden callback.
@@ -1291,16 +1296,16 @@ void StaffView::on_staff_slot_clicked(core::character::JobRole job,
 
 void StaffView::change_screen(StaffScreen screen) {
   Logger::debug("Change screen to {}", magic_enum::enum_name(screen));
-  screen_ = screen;
+  shown_->screen = screen;
   input_panel_needs_update_ = true;
   mark_dirty();
 }
 
 void StaffView::change_job(core::character::JobRole job) {
-  Logger::info("Change job at state {}", magic_enum::enum_name(screen_));
+  Logger::info("Change job at state {}", magic_enum::enum_name(shown_->screen));
 
-  const bool on_card_screen =
-      screen_ == StaffScreen::OVERVIEW || screen_ == StaffScreen::TRAINING;
+  const bool on_card_screen = shown_->screen == StaffScreen::OVERVIEW ||
+                              shown_->screen == StaffScreen::TRAINING;
   if (on_card_screen && selected_slot_index_.has_value()) {
     card_slider_.dismiss();
     // Clear selection immediately when switching categories to avoid
@@ -1308,16 +1313,17 @@ void StaffView::change_job(core::character::JobRole job) {
     selected_slot_index_.reset();
   }
 
-  job_ = job;
+  shown_->job = job;
+  shown_->applicant_index = 0;
   empty_staff_slots_surface_.reset();
 
   // If viewing an applicant card or applications, switch to first candidate of
   // new job role
-  if (screen_ == StaffScreen::APPLICANT_CARD ||
-      screen_ == StaffScreen::APPLICATIONS) {
+  if (shown_->screen == StaffScreen::APPLICANT_CARD ||
+      shown_->screen == StaffScreen::APPLICATIONS) {
     Logger::info("Switching to first {} candidate\n",
                  magic_enum::enum_name(job));
-    show_applicant_card(job);
+    show_applicant_card();
   }
 
   mark_dirty();
@@ -1337,21 +1343,21 @@ void StaffView::add_common_buttons() {
                            [this]() { change_job(jr::MANAGER); });
 
   // Back button (always present)
-  input_panel_->add_button(Icon::ARROW_BACK, ButtonType::Square,
-                           ButtonPosition::BottomRight, "BACK", [this]() {
-                             if (screen_ == StaffScreen::OVERVIEW) {
-                               state_.ui().pop();
-                             }
-                             else {
-                               if (screen_ == StaffScreen::APPLICANT_CARD ||
-                                   screen_ == StaffScreen::APPLICATIONS) {
-                                 state_.advance_time_blocks(
-                                     applicant_exit_time_blocks);
-                               }
-                               card_slider_.dismiss();
-                               change_screen(StaffScreen::OVERVIEW);
-                             }
-                           });
+  input_panel_->add_button(
+      Icon::ARROW_BACK, ButtonType::Square, ButtonPosition::BottomRight, "BACK",
+      [this]() {
+        if (shown_->screen == StaffScreen::OVERVIEW) {
+          state_.ui().pop();
+        }
+        else {
+          if (shown_->screen == StaffScreen::APPLICANT_CARD ||
+              shown_->screen == StaffScreen::APPLICATIONS) {
+            state_.advance_time_blocks(applicant_exit_time_blocks);
+          }
+          card_slider_.dismiss();
+          change_screen(StaffScreen::OVERVIEW);
+        }
+      });
 }
 
 void StaffView::apply_wage_change(Staff& staff, Money new_wage) {
@@ -1429,7 +1435,7 @@ void StaffView::add_overview_buttons() {
               if (sure) {
                 auto* restaurant = state_.active_restaurant();
                 auto* city = state_.active_city();
-                bool fired = restaurant->fire_staff(job_, slot_index);
+                bool fired = restaurant->fire_staff(shown_->job, slot_index);
                 if (fired && character_id != 0) {
                   Logger::info("Fired staff member with ID {}", character_id);
                   city->blacklist_staff(character_id,
@@ -1438,7 +1444,7 @@ void StaffView::add_overview_buttons() {
                   // elsewhere
                   city->job_market().set_status(
                       character_id,
-                      static_cast<core::character::MarketStatus>(job_));
+                      static_cast<core::character::MarketStatus>(shown_->job));
                   selected_slot_index_.reset();
                   card_slider_.dismiss();
                 }
@@ -1484,7 +1490,7 @@ void StaffView::add_overview_buttons() {
   input_panel_->add_button(
       Icon::FORM, ButtonType::Square, ButtonPosition::MiddleRight, "TRAINING",
       [this]() {
-        if (screen_ == StaffScreen::TRAINING) {
+        if (shown_->screen == StaffScreen::TRAINING) {
           return;
         }
         if (!selected_slot_index_.has_value()) {
@@ -1509,7 +1515,7 @@ void StaffView::add_overview_buttons() {
   // Recruit
   input_panel_->add_button(Icon::SHOPPING_CART, ButtonType::Horizontal,
                            ButtonPosition::BottomLeft, "RECRUIT",
-                           [this]() { show_applicant_card(job_); });
+                           [this]() { show_applicant_card(); });
 }
 
 void StaffView::add_applicant_buttons() {
@@ -1522,11 +1528,11 @@ void StaffView::add_applicant_buttons() {
       Icon::BAR_CHART, ButtonType::Square, ButtonPosition::MiddleCenter, "DATA",
       [this]() {
         // Switch to data card (character stats)
-        if (screen_ == StaffScreen::APPLICATIONS) {
-          auto& vec = applicant_pool_[job_];
-          if (!vec.empty() && applicant_cursor_[job_] < vec.size()) {
-            auto* char_data = vec[applicant_cursor_[job_]];
-            card_slider_.set_current(create_data_card(char_data, job_));
+        if (shown_->screen == StaffScreen::APPLICATIONS) {
+          auto& vec = applicant_pool_[shown_->job];
+          if (!vec.empty() && shown_->applicant_index < vec.size()) {
+            auto* char_data = vec[shown_->applicant_index];
+            card_slider_.set_current(create_data_card(char_data, shown_->job));
             change_screen(StaffScreen::APPLICANT_CARD);
           }
         }
@@ -1536,10 +1542,10 @@ void StaffView::add_applicant_buttons() {
       Icon::FORM, ButtonType::Square, ButtonPosition::MiddleRight,
       "APPLICATIONS", [this]() {
         // Switch to application text card
-        if (screen_ == StaffScreen::APPLICANT_CARD) {
-          auto& vec = applicant_pool_[job_];
-          if (!vec.empty() && applicant_cursor_[job_] < vec.size()) {
-            auto* char_data = vec[applicant_cursor_[job_]];
+        if (shown_->screen == StaffScreen::APPLICANT_CARD) {
+          auto& vec = applicant_pool_[shown_->job];
+          if (!vec.empty() && shown_->applicant_index < vec.size()) {
+            auto* char_data = vec[shown_->applicant_index];
             card_slider_.set_current(create_application_card(char_data->id));
             change_screen(StaffScreen::APPLICATIONS);
           }
@@ -1555,16 +1561,16 @@ void StaffView::add_applicant_buttons() {
   input_panel_->add_button(
       Icon::THUMBS_UP, ButtonType::Square, ButtonPosition::BottomCenter, "HIRE",
       [this]() {
-        auto& vec = applicant_pool_[job_];
-        if (vec.empty() || applicant_cursor_[job_] >= vec.size()) {
+        auto& vec = applicant_pool_[shown_->job];
+        if (vec.empty() || shown_->applicant_index >= vec.size()) {
           return;
         }
 
-        auto* char_data = vec[applicant_cursor_[job_]];
-        std::string job_name = (job_ == core::character::JobRole::CHEF) ? "cook"
-                               : (job_ == core::character::JobRole::WAITER)
-                                   ? "waiter"
-                                   : "manager";
+        auto* char_data = vec[shown_->applicant_index];
+        std::string job_name =
+            (shown_->job == core::character::JobRole::CHEF)     ? "cook"
+            : (shown_->job == core::character::JobRole::WAITER) ? "waiter"
+                                                                : "manager";
         std::string message = compat::format(
             "Do you want to hire {} {} as {} in this restaurant?",
             char_data->first_name, char_data->last_name, job_name);
@@ -1594,8 +1600,8 @@ void StaffView::add_applicant_buttons() {
 
                 core::character::Character new_character(char_data);
 
-                Staff new_staff(job_, new_character);
-                new_staff.payment(char_data->starting_payment(job_));
+                Staff new_staff(shown_->job, new_character);
+                new_staff.payment(char_data->starting_payment(shown_->job));
 
                 // Add to restaurant
                 auto* restaurant = state_.active_restaurant();
@@ -1617,12 +1623,11 @@ void StaffView::add_applicant_buttons() {
                                          state_.active_player()->id().value));
 
                   // Remove hired candidate from applicant pool
-                  auto& vec = applicant_pool_[job_];
-                  vec.erase(vec.begin() + applicant_cursor_[job_]);
+                  auto& vec = applicant_pool_[shown_->job];
+                  vec.erase(vec.begin() + shown_->applicant_index);
 
-                  // Adjust cursor if needed
-                  if (applicant_cursor_[job_] >= vec.size() && !vec.empty()) {
-                    applicant_cursor_[job_] = vec.size() - 1;
+                  if (shown_->applicant_index >= vec.size() && !vec.empty()) {
+                    shown_->applicant_index = vec.size() - 1;
                   }
 
                   // Clear cards and go directly to overview (no animation)
@@ -1647,13 +1652,14 @@ void StaffView::add_applicant_buttons() {
 
 void StaffView::create_input_panel() {
   input_panel_needs_update_ = false;
-  Logger::debug("Creating input panel for {}", magic_enum::enum_name(screen_));
+  Logger::debug("Creating input panel for {}",
+                magic_enum::enum_name(shown_->screen));
   input_panel_->delete_buttons();
 
   add_common_buttons();
 
   // Add screen-specific buttons
-  switch (screen_) {
+  switch (shown_->screen) {
   case StaffScreen::OVERVIEW:
   case StaffScreen::TRAINING:
     add_overview_buttons();
@@ -1695,15 +1701,14 @@ void StaffView::load_applicant_pool() {
   }
 }
 
-void StaffView::show_applicant_card(core::character::JobRole role) {
-  const auto& vec = applicant_pool_[role];
+void StaffView::show_applicant_card() {
+  shown_->applicant_index = 0;
+  const auto& vec = applicant_pool_[shown_->job];
   if (vec.empty()) {
     return;
   }
 
-  std::size_t first = 0;
-  Surface new_card = make_card(role, first);
-  applicant_cursor_[role] = first;
+  Surface new_card = make_card(shown_->job, shown_->applicant_index);
 
   if (card_slider_.on_screen()) {
     card_slider_.push(std::move(new_card));
@@ -1730,22 +1735,22 @@ Surface StaffView::make_card(core::character::JobRole role, std::size_t idx) {
 
 void StaffView::navigate_to_restaurant(core::RestaurantId new_id) {
   state_.active_restaurant(new_id);
-  state_.ui().replace_top<ScreenTag>(ScreenTag::Kind::StaffView);
+  state_.ui().replace_top<StaffViewState>();
 }
 
 void StaffView::handle_next_applicant() {
   if (card_slider_.animating()) {
     return;
   }
-  auto& vec = applicant_pool_[job_];
+  auto& vec = applicant_pool_[shown_->job];
   if (vec.empty()) {
     return;
   }
-  applicant_cursor_[job_] = (applicant_cursor_[job_] + 1) % vec.size();
-  Logger::debug("Moving to next candidate, index: {}", applicant_cursor_[job_]);
+  shown_->applicant_index = (shown_->applicant_index + 1) % vec.size();
+  Logger::debug("Moving to next candidate, index: {}", shown_->applicant_index);
 
-  card_slider_.push(make_card(job_, applicant_cursor_[job_]));
-  if (screen_ == StaffScreen::APPLICATIONS) {
+  card_slider_.push(make_card(shown_->job, shown_->applicant_index));
+  if (shown_->screen == StaffScreen::APPLICATIONS) {
     change_screen(StaffScreen::APPLICANT_CARD);
   }
   mark_dirty();
@@ -1755,18 +1760,18 @@ void StaffView::handle_previous_applicant() {
   if (card_slider_.animating()) {
     return;
   }
-  auto& vec = applicant_pool_[job_];
+  auto& vec = applicant_pool_[shown_->job];
   if (vec.empty()) {
     return;
   }
-  std::size_t prev = (applicant_cursor_[job_] == 0)
+  std::size_t prev = (shown_->applicant_index == 0)
                          ? vec.size() - 1
-                         : applicant_cursor_[job_] - 1;
+                         : shown_->applicant_index - 1;
   Logger::debug("Moving to previous candidate, index: {}", prev);
-  applicant_cursor_[job_] = prev;
+  shown_->applicant_index = prev;
 
-  card_slider_.pop(make_card(job_, prev));
-  if (screen_ == StaffScreen::APPLICATIONS) {
+  card_slider_.pop(make_card(shown_->job, prev));
+  if (shown_->screen == StaffScreen::APPLICATIONS) {
     change_screen(StaffScreen::APPLICANT_CARD);
   }
   mark_dirty();
