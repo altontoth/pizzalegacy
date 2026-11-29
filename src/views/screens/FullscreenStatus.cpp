@@ -24,6 +24,7 @@ struct BgColorEntry {
   bool override_palette;
   uint8_t fg;
   uint8_t shadow;
+  uint8_t fill = 240;
 };
 
 // Indexed by ZwBackground cast to int (0-11). Entry 0 = NONE (unused).
@@ -38,7 +39,11 @@ constexpr std::array<BgColorEntry, 12> BG_COLOR_TABLE = {{
     {.override_palette = true, .fg = 0xFD, .shadow = 0xFE},  // 3: FORCED_LABOR
     {.override_palette = true, .fg = 0xFD, .shadow = 0xFE},  // 4: EXECUTED
     {.override_palette = true, .fg = 0xFD, .shadow = 0xFE},  // 5: BALANCE
-    {.override_palette = false, .fg = 0x01, .shadow = 0x02}, // 6: RESTAURANT
+    // Slot 240 is green in this palette; 191 is its darkest color.
+    {.override_palette = false,
+     .fg = 0x01,
+     .shadow = 0x02,
+     .fill = 191},                                           // 6: RESTAURANT
     {.override_palette = false, .fg = 0x01, .shadow = 0x0B}, // 7: POSITION
     {.override_palette = true, .fg = 0xFD, .shadow = 0xFE},  // 8: KIDNAPPED
     {.override_palette = true,
@@ -71,6 +76,7 @@ FullscreenStatus::FullscreenStatus(GameContext& context, GameState& state,
     fg_color_ = entry.fg;
     shadow_color_ = entry.shadow;
     override_palette_ = entry.override_palette;
+    fill_color_ = entry.fill;
   }
 
   constexpr int wrap_width = DisplayConstants::SCREEN_WIDTH - (2 * 30);
@@ -109,7 +115,8 @@ void FullscreenStatus::tick() {
 }
 
 void FullscreenStatus::render(const RenderContext& ctx) {
-  gfx::blit::blit_raw_with_palette(*ctx.surface, background_);
+  ctx.surface->fill(fill_color_);
+  gfx::blit::blit_with_palette(*ctx.surface, background_);
   if (override_palette_) {
     auto& pal = ctx.surface->colors();
     pal[0xFD] = gfx::Color{.r = 240, .g = 240, .b = 240};
