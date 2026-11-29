@@ -115,6 +115,14 @@ set(GAME_PLEGACY_SOURCES
     src/core/tutorial/Tutorial.cpp
     src/core/tutorial/TutorialGame.cpp
     src/core/tutorial/TutorialSteps.cpp
+    src/core/tutorial/steps/CapacitySteps.cpp
+    src/core/tutorial/steps/CityMapSteps.cpp
+    src/core/tutorial/steps/FurnishingSteps.cpp
+    src/core/tutorial/steps/MenuSteps.cpp
+    src/core/tutorial/steps/OpeningSteps.cpp
+    src/core/tutorial/steps/RecipeSteps.cpp
+    src/core/tutorial/steps/StaffSteps.cpp
+    src/core/tutorial/steps/StockSteps.cpp
     src/core/util/ConfigManager.cpp
     src/core/util/Tools.cpp
     src/views/base/BobRenderer.cpp
@@ -523,6 +531,8 @@ set(PLEGACY_HEADERS
     src/core/tutorial/TutorialGame.h
     src/core/tutorial/TutorialStep.h
     src/core/tutorial/TutorialSteps.h
+    src/core/tutorial/steps/Chapters.h
+    src/core/tutorial/steps/StepHelpers.h
     src/core/util/Colors.h
     src/core/util/ConfigManager.h
     src/core/util/Constants.h

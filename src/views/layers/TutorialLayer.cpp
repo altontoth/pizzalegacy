@@ -266,7 +266,7 @@ ViewPoint TutorialLayer::panel_origin() const {
   using core::tutorial::PanelPlace;
   const auto popup = game_popup_rect();
   std::vector<int> rows;
-  switch (popup ? PanelPlace::Auto : panel_step_->panel) {
+  switch (panel_step_->panel) {
   case PanelPlace::Top:
     rows = {top};
     break;

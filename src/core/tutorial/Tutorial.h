@@ -34,6 +34,7 @@ public:
   [[nodiscard]] static std::size_t step_count();
 
   void advance();
+  void go_to(std::size_t index) { enter(index); }
   void item_clicked(std::string_view name);
   void item_hovered(std::string_view name) { hovered_item_ = name; }
   [[nodiscard]] const std::string& hovered_item() const {
