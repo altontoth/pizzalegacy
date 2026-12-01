@@ -150,32 +150,33 @@ void IngredientCategoryView::draw_ingredient_list(const RenderContext& ctx) {
   }
 }
 
+void IngredientCategoryView::change_category(IngredientCategory category) {
+  category_ = category;
+  if (auto* top = state_.ui().top_as<IngredientCategoryViewState>()) {
+    top->category = category;
+  }
+  mark_dirty();
+}
+
 void IngredientCategoryView::set_up_input_panel() {
   input_panel_->delete_buttons();
 
   input_panel_->add_button(Icon::VEGETABLE, ButtonType::Square,
                            ButtonPosition::TopLeft, "Vegetables", [this]() {
-                             category_ = IngredientCategory::VEGETABLES;
-                             mark_dirty();
+                             change_category(IngredientCategory::VEGETABLES);
                            });
 
-  input_panel_->add_button(Icon::MEAT, ButtonType::Square,
-                           ButtonPosition::TopCenter, "Meat", [this]() {
-                             category_ = IngredientCategory::MEAT;
-                             mark_dirty();
-                           });
+  input_panel_->add_button(
+      Icon::MEAT, ButtonType::Square, ButtonPosition::TopCenter, "Meat",
+      [this]() { change_category(IngredientCategory::MEAT); });
 
-  input_panel_->add_button(Icon::FRUIT, ButtonType::Square,
-                           ButtonPosition::MiddleLeft, "Fruit", [this]() {
-                             category_ = IngredientCategory::FRUIT;
-                             mark_dirty();
-                           });
+  input_panel_->add_button(
+      Icon::FRUIT, ButtonType::Square, ButtonPosition::MiddleLeft, "Fruit",
+      [this]() { change_category(IngredientCategory::FRUIT); });
 
-  input_panel_->add_button(Icon::CHEESE, ButtonType::Square,
-                           ButtonPosition::MiddleCenter, "Cheese", [this]() {
-                             category_ = IngredientCategory::CHEESE;
-                             mark_dirty();
-                           });
+  input_panel_->add_button(
+      Icon::CHEESE, ButtonType::Square, ButtonPosition::MiddleCenter, "Cheese",
+      [this]() { change_category(IngredientCategory::CHEESE); });
 
   input_panel_->add_button(Icon::ARROW_BACK, ButtonType::Square,
                            ButtonPosition::BottomRight, "Back",
@@ -201,10 +202,8 @@ void IngredientCategoryView::set_up_input_panel() {
 
   input_panel_->add_button(
       Icon::SHOPPING_CART, ButtonType::Horizontal, ButtonPosition::BottomLeft,
-      "Shop", [this]() {
-        state_.ui().replace_top<IngredientCategoryViewState>(category_);
-        state_.ui().push<IngredientSupplierListState>(category_);
-      });
+      "Shop",
+      [this]() { state_.ui().push<IngredientSupplierListState>(category_); });
 }
 
 void IngredientCategoryView::navigate_to_restaurant(core::RestaurantId new_id) {

@@ -13,7 +13,6 @@
 
 namespace core::tutorial {
 
-// The premise that the player has to rent and the realtor for it.
 constexpr MapTile tutorial_premise{.x = 119, .y = 91};
 inline const std::string tutorial_realtor = "Quixote Dream Estate";
 

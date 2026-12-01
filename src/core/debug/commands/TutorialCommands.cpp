@@ -6,6 +6,8 @@
 
 #include "core/debug/commands/TutorialCommands.h"
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <magic_enum/magic_enum.hpp>
 #include <optional>
@@ -16,6 +18,7 @@
 #include "core/tutorial/Tutorial.h"
 #include "core/tutorial/TutorialGame.h"
 #include "core/tutorial/TutorialStep.h"
+#include "core/tutorial/TutorialSteps.h"
 #include "engine/FormatCompat.h"
 
 using namespace debug::command;
@@ -136,6 +139,55 @@ panel to click, so this is how it gets past a step that waits for a click.
   };
 }
 
+CommandDef make_tutorial_goto() {
+  return CommandDef{
+      .name = "goto",
+      .description = "Continue the tutorial from a named step",
+      .help_text = R"(Usage: tutorial goto [step]
+
+Without a step, lists the steps by name.
+
+Puts the tutorial on the step with this name, in the game as it is. Nothing
+the earlier steps had the player do is done, so the game has to be far enough
+along already: load a save made at that point, then go to the step. It also
+starts the tutorial in a game that is not running it. A step whose work is
+already done is passed over, so the tutorial can land on a later one.
+)",
+      .args =
+          {
+              ArgSpec{
+                  .name = "step",
+                  .type = ArgType::String,
+                  .optional = true,
+                  .default_provider = DefaultProvider::None,
+                  .description = "Step name (default: list them)",
+              },
+          },
+      .handler = [](const CommandContext& ctx) -> CommandResult {
+        const auto& steps = core::tutorial::tutorial_steps();
+        if (!ctx.has_arg(0)) {
+          auto result = CommandResult::success();
+          for (std::size_t i = 0; i < steps.size(); ++i) {
+            result.add_message(compat::format("{:3} {}", i + 1, steps[i].name));
+          }
+          return result;
+        }
+        const auto name = ctx.string_arg(0);
+        const auto it =
+            std::ranges::find(steps, name, &core::tutorial::Step::name);
+        if (it == steps.end()) {
+          return CommandResult::error(
+              compat::format("No tutorial step named {}", name));
+        }
+        auto& tutorial = ctx.state.tutorial();
+        tutorial.go_to(static_cast<std::size_t>(it - steps.begin()));
+        return CommandResult::success().add_message(
+            compat::format("Now on step {}: {}", *tutorial.step_index() + 1,
+                           tutorial.current_step()->name));
+      },
+  };
+}
+
 CommandDef make_tutorial_skip() {
   return CommandDef{
       .name = "skip",
@@ -158,11 +210,13 @@ CommandDef make_tutorial_commands() {
   return CommandDef{
       .name = "tutorial",
       .description = "Tutorial commands",
-      .help_text = "Start and walk the tutorial (start, status, next, skip)",
+      .help_text =
+          "Start and walk the tutorial (start, status, next, goto, skip)",
   }
       .add_subcommand(make_tutorial_start())
       .add_subcommand(make_tutorial_status())
       .add_subcommand(make_tutorial_next())
+      .add_subcommand(make_tutorial_goto())
       .add_subcommand(make_tutorial_skip());
 }
 

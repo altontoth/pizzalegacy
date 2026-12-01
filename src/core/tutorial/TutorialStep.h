@@ -47,8 +47,8 @@ struct ActivePopup {};
 // highlight it).
 using Target = std::variant<std::string, MapTile, ActivePopup>;
 
-// While active, only these items can be clicked: the target, the tutorial's
-// own buttons and the ones listed here.
+// When active, the player can click only the target, the tutorial's own
+// buttons and the items listed here.
 struct ClickFilter {
   bool active = false;
   // Items whose name starts with one of these can be clicked as well.

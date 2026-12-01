@@ -23,6 +23,7 @@ protected:
   void draw_ingredient_list(const RenderContext& ctx);
   void draw_icon(const RenderContext& ctx);
   void set_up_input_panel() override;
+  void change_category(IngredientCategory category);
   void navigate_to_restaurant(core::RestaurantId new_id) override;
 
   IngredientCategory category_;
