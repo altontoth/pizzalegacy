@@ -23,6 +23,7 @@ public:
       : MenuItem(gc), text_left_(text_left) {}
 
   void set_file(const std::string& filename);
+  void clear();
 
   void draw(Surface& screen, ViewPoint p, bool is_selected) override;
   void handle_action() override {}

@@ -23,6 +23,7 @@ public:
   RecipePreview(GameContext& context, GameState& state);
 
   void show_file(const std::filesystem::path& path);
+  void clear();
 
   void tick() override {}
   void render(const RenderContext& ctx) override;

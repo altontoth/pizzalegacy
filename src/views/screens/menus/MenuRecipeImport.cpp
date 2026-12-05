@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <system_error>
 #include <utility>
 #include "core/character/Player.h"
 #include "core/factories/PizzaFactory.h"
@@ -19,12 +20,14 @@
 #include "core/food/ToppingSize.h"
 #include "core/state/GameState.h"
 #include "engine/FormatCompat.h"
+#include "engine/Logger.h"
 #include "resources/BobManager.h"
 #include "resources/FontTypes.h"
 #include "views/screens/menus/MenuTheme.h"
 #include "views/screens/menus/RecipePreview.h"
 #include "views/ui/PopupManager.h"
 #include "views/ui/popups/AlertPopup.h"
+#include "views/ui/popups/ConfirmPopup.h"
 #include "views/ui/widgets/ArrowMenuItem.h"
 #include "views/ui/widgets/CheckboxMenuItem.h"
 #include "views/ui/widgets/PositionMarkerMenuItem.h"
@@ -49,13 +52,7 @@ MenuRecipeImport::MenuRecipeImport(GameContext& context, GameState& state,
                                    RecipeImportState s)
     : Menu(context, state, ViewPoint{box_x, box_y}, 0), player_(s.player),
       preview_(std::make_unique<RecipePreview>(context, state)) {
-  files_ = io::recipe::list_recipe_files();
-  for (const auto& entry : files_) {
-    if (!PizzaFactory::read_summary(
-            io::recipe::recipe_path(entry.filename).string())) {
-      unreadable_.insert(entry.filename);
-    }
-  }
+  load_files();
 
   add_menu_item(std::make_unique<ArrowMenuItem>(context, ArrowType::Up, [this] {
     if (scroll_offset_ > 0) {
@@ -96,12 +93,7 @@ MenuRecipeImport::MenuRecipeImport(GameContext& context, GameState& state,
   info_box_ = info.get();
   add_menu_item(std::move(info));
 
-  const auto first = std::ranges::find_if(files_, [this](const auto& entry) {
-    return !unreadable_.contains(entry.filename);
-  });
-  if (first != files_.end()) {
-    click_file(first->filename);
-  }
+  select_first_readable();
 
   constexpr TextStyle button_style{.color = 1, .align = TextAnchor::Start};
   constexpr TextStyle sel_button_style{.color = 29, .align = TextAnchor::Start};
@@ -109,6 +101,11 @@ MenuRecipeImport::MenuRecipeImport(GameContext& context, GameState& state,
   add_menu_item(std::make_unique<PositionMarkerMenuItem>(context, 260, 160));
   add_menu_item(std::make_unique<TextMenuItem>(
       context, "Import", [this] { import_marked(); }, face, button_style,
+      sel_button_style));
+
+  add_menu_item(std::make_unique<PositionMarkerMenuItem>(context, 440, 160));
+  add_menu_item(std::make_unique<TextMenuItem>(
+      context, "Delete", [this] { delete_marked(); }, face, button_style,
       sel_button_style));
 
   add_menu_item(std::make_unique<PositionMarkerMenuItem>(context, 244, 230));
@@ -139,6 +136,26 @@ std::vector<LayerInfo> MenuRecipeImport::get_layers() {
       .label = "Recipe preview",
   });
   return layers;
+}
+
+void MenuRecipeImport::load_files() {
+  files_ = io::recipe::list_recipe_files();
+  unreadable_.clear();
+  for (const auto& entry : files_) {
+    if (!PizzaFactory::read_summary(
+            io::recipe::recipe_path(entry.filename).string())) {
+      unreadable_.insert(entry.filename);
+    }
+  }
+}
+
+void MenuRecipeImport::select_first_readable() {
+  const auto first = std::ranges::find_if(files_, [this](const auto& entry) {
+    return !unreadable_.contains(entry.filename);
+  });
+  if (first != files_.end()) {
+    click_file(first->filename);
+  }
 }
 
 void MenuRecipeImport::click_file(const std::string& filename) {
@@ -213,6 +230,41 @@ void MenuRecipeImport::import_marked() {
   }
   context_.popup->create<AlertPopup>(message);
   state_.ui().pop();
+}
+
+void MenuRecipeImport::delete_marked() {
+  if (marked_.empty()) {
+    return;
+  }
+  const std::string question =
+      marked_.size() == 1
+          ? "Do you want to delete this file?"
+          : compat::format("Do you want to delete these {} files?",
+                           marked_.size());
+  context_.popup->create<ConfirmPopup>(question, [this](bool agree) {
+    if (!agree) {
+      return;
+    }
+    for (const auto& filename : marked_) {
+      std::error_code error;
+      if (std::filesystem::remove(io::recipe::recipe_path(filename), error)) {
+        Logger::info("Deleted recipe file: {}", filename);
+      }
+      else {
+        Logger::warn("Failed to delete recipe file {}: {}", filename,
+                     error.message());
+      }
+    }
+
+    load_files();
+    marked_.clear();
+    selected_.clear();
+    scroll_offset_ = 0;
+    info_box_->clear();
+    preview_->clear();
+    select_first_readable();
+    mark_dirty();
+  });
 }
 
 Surface MenuRecipeImport::background() const {

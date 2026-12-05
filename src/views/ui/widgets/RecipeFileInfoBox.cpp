@@ -31,6 +31,11 @@ void RecipeFileInfoBox::set_file(const std::string& filename) {
       PizzaFactory::read_summary(io::recipe::recipe_path(filename).string());
 }
 
+void RecipeFileInfoBox::clear() {
+  filename_.clear();
+  summary_.reset();
+}
+
 void RecipeFileInfoBox::draw(Surface& screen, ViewPoint p,
                              bool /*is_selected*/) {
   auto block = Surface(info_box_w, info_box_h, PaletteHandle{38}, 15);
