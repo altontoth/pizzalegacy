@@ -43,4 +43,5 @@ private:
   uint8_t fg_color_{3};
   uint8_t shadow_color_{20};
   bool override_palette_{false};
+  uint8_t fill_color_{240};
 };
