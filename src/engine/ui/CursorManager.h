@@ -37,6 +37,8 @@ public:
   void set_relative_mouse_mode(bool enable) override;
   bool relative_mouse_mode() const { return relative_mouse_mode_; }
 
+  void pointer_over_bars(bool over);
+
   void window(SDL_Window* window) { window_ = window; }
 
   void cursor_position(ScreenPoint p) { cursor_pos_ = p; }
@@ -50,6 +52,7 @@ private:
   // sync_hardware_cursor() is what turns cursor state into SDL cursor state. In
   // software mode this is a noop (because our renderer draws the cursor).
   void sync_hardware_cursor();
+  void sync_software_pointer();
   void hw_free_cursor();
   void hw_rebuild_base_cursor();
   void hw_apply_cursor(const Surface& source_surface, bool centered);
@@ -68,6 +71,7 @@ private:
   bool custom_cursor_centered_{false};
   int display_height_{DisplayConstants::LOGICAL_HEIGHT};
   bool software_mode_{false};
+  bool pointer_over_bars_{false};
   ScreenPoint cursor_pos_;
   bool relative_mouse_mode_{false};
   // Saved cursor position for restoring after relative mouse mode.

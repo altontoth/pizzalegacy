@@ -715,6 +715,10 @@ void Game::handle_events(LoopState& loop_state) {
         pointer_->position(global_cursor_pos_clamped());
       }
       else {
+        cursor_manager_->pointer_over_bars(
+            event.motion.x < 0 || event.motion.y < 0 ||
+            event.motion.x >= DisplayConstants::SCREEN_WIDTH ||
+            event.motion.y >= static_cast<float>(display_height_));
         pointer_->on_motion(event.motion);
       }
     }
