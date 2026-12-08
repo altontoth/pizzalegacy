@@ -100,7 +100,9 @@ bool ChequePopup::on_action(const input::ActionEvent& ev) {
   }
 
   case input::Action::CancelInput:
-    finished();
+    amount_buffer_.clear();
+    account_buffer_.clear();
+    submit();
     return true;
 
   default:

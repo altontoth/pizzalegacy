@@ -372,13 +372,12 @@ void InputManager::evaluate_bindings_for_key_up(Key k) {
     if (bind.key != k) {
       continue;
     }
-    const Action a = action_in_text_mode(bound_action);
-
     if (text_owns_release) {
-      actions_down_.erase(a);
+      actions_down_.erase(bound_action);
+      actions_down_.erase(text_mode_action(bound_action));
       continue;
     }
-    dispatch_action_release(a);
+    release_bound_action(bound_action);
   }
 }
 
@@ -399,7 +398,7 @@ void InputManager::gamepad_button_down(GamepadButton b) {
 void InputManager::gamepad_button_up(GamepadButton b) {
   for (const auto& [button, bound_action] : gamepad_button_bindings_) {
     if (button == b) {
-      dispatch_action_release(bound_action);
+      release_bound_action(bound_action);
     }
   }
 }
@@ -433,7 +432,8 @@ void InputManager::press_actions(const std::vector<Action>& actions,
   // vec2 axes) does not depend on which listener consumed the press event.
   std::vector<Action> newly_down;
   newly_down.reserve(actions.size());
-  for (Action a : actions) {
+  for (Action bound : actions) {
+    const Action a = action_for_press(bound);
     if (actions_down_.insert(a).second) {
       newly_down.push_back(a);
     }
@@ -457,6 +457,11 @@ void InputManager::press_actions(const std::vector<Action>& actions,
       break;
     }
   }
+}
+
+void InputManager::release_bound_action(Action bound) {
+  dispatch_action_release(bound);
+  dispatch_action_release(text_mode_action(bound));
 }
 
 void InputManager::dispatch_action_release(Action a) {
