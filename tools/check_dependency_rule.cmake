@@ -1,11 +1,10 @@
-# Enforces the dependency rule: core is not allowed to include the view layer.
 # Run via: cmake -DCHECK_ROOT=<src dir> -P tools/check_dependency_rule.cmake
 
 if(NOT DEFINED CHECK_ROOT)
   message(FATAL_ERROR "CHECK_ROOT is not set")
 endif()
 
-set(guarded_dirs core resources)
+set(guarded_dirs core resources engine/gfx)
 
 set(violations "")
 foreach(dir IN LISTS guarded_dirs)
@@ -25,7 +24,7 @@ endforeach()
 if(violations)
   string(REPLACE ";" "\n" violations "${violations}")
   message(FATAL_ERROR
-    "Dependency rule violation: a core directory includes the view layer:\n"
+    "Dependency rule violation: a lower layer includes the view layer:\n"
     "${violations}\n\n")
 endif()
 
