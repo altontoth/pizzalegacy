@@ -1155,7 +1155,7 @@ void GameState::finalize_initialization(GameContext& context) {
   // before the first turn starts the first restaurant day.
   for (int i = 0; i < NUMBER_OF_PLAYERS; ++i) {
     active_player(core::PlayerId{i});
-    for (auto* restaurant : restaurants_for(core::PlayerId{i})) {
+    for (auto* restaurant : restaurants_in_all_cities(core::PlayerId{i})) {
       if (restaurant) {
         restaurant->recalculate_economy_metrics(*this);
       }
@@ -1322,7 +1322,8 @@ Restaurant* GameState::restaurant(core::RestaurantId r_id) const {
   return nullptr;
 }
 
-std::vector<Restaurant*> GameState::restaurants_for(core::PlayerId pid) const {
+std::vector<Restaurant*>
+GameState::restaurants_in_all_cities(core::PlayerId pid) const {
   std::vector<Restaurant*> result;
   for (const auto& uptr : restaurants_) {
     auto owner = uptr->property().owner_or_tenant();
@@ -1336,7 +1337,7 @@ std::vector<Restaurant*> GameState::restaurants_for(core::PlayerId pid) const {
 int GameState::restaurant_count_for_player_in_city(core::PlayerId pid,
                                                    core::CityId city) const {
   int count = 0;
-  for (const auto* rest : restaurants_for(pid)) {
+  for (const auto* rest : restaurants_in_all_cities(pid)) {
     if (rest->property().city().id() == city) {
       count++;
     }
@@ -1403,7 +1404,7 @@ restaurant_index(const std::vector<Restaurant*>& list,
 std::vector<Restaurant*>
 GameState::restaurants_in_city(core::PlayerId pid, core::CityId city) const {
   std::vector<Restaurant*> list;
-  for (auto* rest : restaurants_for(pid)) {
+  for (auto* rest : restaurants_in_all_cities(pid)) {
     if (rest->property().city().id() == city) {
       list.push_back(rest);
     }

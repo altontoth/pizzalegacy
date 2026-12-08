@@ -27,7 +27,7 @@ namespace {
 // Cities the player holds a restaurant in, whether or not it ever opened.
 int owned_city_count(GameState& gs, core::PlayerId pid) {
   std::array<bool, NUMBER_OF_CITIES> cities = {};
-  for (const auto* rest : gs.restaurants_for(pid)) {
+  for (const auto* rest : gs.restaurants_in_all_cities(pid)) {
     const int city = rest->property().city().id().value;
     if (city >= 0 && city < NUMBER_OF_CITIES) {
       cities[city] = true;
@@ -264,7 +264,7 @@ void MilestoneTracker::check_restaurant_milestones(const Player& player) {
   int open_count = 0;
   std::array<bool, NUMBER_OF_CITIES> opened_cities = {};
 
-  for (const auto* rest : gs_->restaurants_for(pid)) {
+  for (const auto* rest : gs_->restaurants_in_all_cities(pid)) {
     if (!rest->ever_opened()) {
       continue;
     }

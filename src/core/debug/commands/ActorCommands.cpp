@@ -258,7 +258,7 @@ Example:
           result.add_message("Mission: none");
         }
 
-        auto restaurants = ctx.state.restaurants_for(player->id());
+        auto restaurants = ctx.state.restaurants_in_all_cities(player->id());
         for (auto* r : restaurants) {
           auto t = r->protection_timer();
           std::string timer_str =

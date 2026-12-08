@@ -199,7 +199,7 @@ void TurnOrchestrator::end_of_turn(EndOfDayCause cause) {
   // but only in-scope restaurants are actually processed.
   std::vector<core::RestaurantId> all_ids;
   std::vector<core::RestaurantId> in_scope_ids;
-  for (auto* rest : gs_->restaurants_for(current_player->id())) {
+  for (auto* rest : gs_->restaurants_in_all_cities(current_player->id())) {
     if (!rest) {
       continue;
     }
@@ -1068,7 +1068,8 @@ TurnOrchestrator::execute_pipeline_step(const turn::Step& step) {
             const bool run_day =
                 !is_human ||
                 begin_restaurant_day(gs_->active_city_, gs_->active_player_);
-            for (auto* restaurant : gs_->restaurants_for(gs_->active_player_)) {
+            for (auto* restaurant :
+                 gs_->restaurants_in_all_cities(gs_->active_player_)) {
               if (run_day && restaurant &&
                   is_restaurant_in_processing_scope(*restaurant,
                                                     gs_->active_player_)) {

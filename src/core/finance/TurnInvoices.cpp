@@ -109,7 +109,7 @@ MonthlyCosts collect_monthly_costs(const GameState& gs, const Player& player) {
   // cities is part of the weekly profit calculation there).
   const auto city = gs.player_cities()[player.id().value];
 
-  for (auto* rest : gs.restaurants_for(player.id())) {
+  for (auto* rest : gs.restaurants_in_all_cities(player.id())) {
     if (rest && rest->property().is_rented() &&
         rest->property().city().id() == city) {
       Money rent = rest->property().get_monthly_rent();

@@ -136,8 +136,8 @@ Examples:
           }
 
           std::string type_str = player->is_human_controlled() ? "Human" : "AI";
-          int rest_count =
-              static_cast<int>(ctx.state.restaurants_for(player->id()).size());
+          int rest_count = static_cast<int>(
+              ctx.state.restaurants_in_all_cities(player->id()).size());
           result.add_message(compat::format(
               "Player {} ({}) - {} [{}] - {} restaurant(s):",
               player->id().value, type_str, player->name(),

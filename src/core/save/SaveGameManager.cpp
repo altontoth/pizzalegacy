@@ -669,8 +669,8 @@ json SaveGameManager::state_to_json(const GameState& state,
   // For now, save all restaurants we can find through players
   for (size_t pid = 0; pid < players.size(); ++pid) {
     if (players[pid] != nullptr) {
-      auto player_restaurants =
-          state.restaurants_for(core::PlayerId{static_cast<int>(pid)});
+      auto player_restaurants = state.restaurants_in_all_cities(
+          core::PlayerId{static_cast<int>(pid)});
       for (auto* restaurant : player_restaurants) {
         if (restaurant) {
           restaurants_array.push_back(restaurant_to_json(*restaurant));
