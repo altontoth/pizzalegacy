@@ -459,10 +459,10 @@ void Menu::render_help_text(Surface& surface) {
   if (help.empty()) {
     return;
   }
-  context_.font->render_into_rect(
-      surface, help,
-      {origin_in_view_.x, bottom + help_text_gap, help_text_width, 0},
-      FontFace::CSTANDAR, TextStyle{.color = 240});
+  context_.font->render_into_rect(surface, help,
+                                  {help_text_x_.value_or(origin_in_view_.x),
+                                   bottom + help_text_gap, help_text_width, 0},
+                                  FontFace::CSTANDAR, TextStyle{.color = 240});
 }
 
 MenuItem& Menu::add_menu_item(std::unique_ptr<MenuItem> item) {

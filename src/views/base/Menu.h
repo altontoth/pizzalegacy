@@ -34,6 +34,7 @@ protected:
   void handle_menu_selection(MenuItem* item);
   void update_selection(MenuItem* item);
   MenuItem& add_menu_item(std::unique_ptr<MenuItem> item);
+  void help_text_x(int x) { help_text_x_ = x; }
   // The items added so far scroll, a whole item at a time, once they are
   // taller than max_height; the items added after stay below them.
   void end_scrolling_items(int max_height);
@@ -96,6 +97,7 @@ private:
   // See the Hover handling in update_interactions().
   std::optional<ViewPoint> last_hover_pos_;
 
+  std::optional<int> help_text_x_;
   std::optional<std::size_t> pinned_from_;
   int scroll_height_ = 0;
   std::size_t scroll_first_ = 0;
