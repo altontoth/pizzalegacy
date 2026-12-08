@@ -19,6 +19,7 @@
 #include "engine/Fatal.h"
 #include "engine/Logger.h"
 #include "resources/util/FileUtils.h"
+#include "resources/util/TextEncoding.h"
 
 std::unordered_map<int, std::unique_ptr<core::character::CharacterData>>
     CharacterFactory::cache_ = {};
@@ -35,8 +36,8 @@ struct CharacterFileDOS {
   uint8_t picture_data[3068];
 
   // First and last names (each 16 bytes).
-  char first_name[16];
-  char last_name[16];
+  text::NameField<16> first_name;
+  text::NameField<16> last_name;
 
   uint8_t unknown1_a[9];      // +0x1F .. +0x27
   uint8_t field_28;           // +0x28
@@ -86,10 +87,8 @@ struct CharacterFileDOS {
 template <typename CharFileType>
 static void populate_character_data(core::character::CharacterData* c,
                                     const CharFileType& cf) {
-  c->first_name =
-      std::string(cf.first_name, strnlen(cf.first_name, sizeof(cf.first_name)));
-  c->last_name =
-      std::string(cf.last_name, strnlen(cf.last_name, sizeof(cf.last_name)));
+  c->first_name = cf.first_name.utf8();
+  c->last_name = cf.last_name.utf8();
 
   double money = 0.0;
   memcpy(&money, cf.starting_money_raw, sizeof(double));

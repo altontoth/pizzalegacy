@@ -5,6 +5,7 @@
  */
 
 #include "resources/util/TextEncoding.h"
+#include <algorithm>
 #include <utfcpp/utf8.h>
 #include "engine/Fatal.h"
 
@@ -54,6 +55,15 @@ std::string convert_platform_text(std::string_view input) {
     return std::string(input);
   }
   return iso8859_1_to_utf8(input);
+}
+
+std::string read_name(std::span<const uint8_t> data, std::size_t offset,
+                      std::size_t max_bytes) {
+  const auto start = std::min(offset, data.size());
+  const auto field =
+      data.subspan(start, std::min(max_bytes, data.size() - start));
+  const auto end = std::ranges::find(field, uint8_t{0});
+  return convert_platform_text(std::string(field.begin(), end));
 }
 
 std::string read_iso8859_1_string(std::istream& is, std::size_t field_size) {
