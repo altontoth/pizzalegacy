@@ -121,7 +121,7 @@ Examples:
         if (auto* player = ctx.state.active_player()) {
           ctx.state.on_city_entered(city_id, *player);
         }
-        ctx.state.ui().replace_top<CityViewState>(CityViewState{city_id.value});
+        ctx.state.ui().replace_top<CityViewState>(city_id);
         return CommandResult::success().add_message(
             compat::format("Navigated to city view (city {})", city_id.value));
       },
