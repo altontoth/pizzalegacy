@@ -357,6 +357,7 @@ std::unique_ptr<core::food::Pizza> PizzaFactory::create_pizza_from_gam_node(
     }
     name.push_back(ch);
   }
+  name = text::convert_platform_text(name);
 
   const int uid = gam_node_recipe_uid(node);
 
