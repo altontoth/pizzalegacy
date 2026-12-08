@@ -335,6 +335,13 @@ add_custom_target(check_dependency_rule ALL
     COMMENT "Checking for disallowed dependencies")
 add_dependencies(game_plegacy check_dependency_rule)
 
+add_custom_target(check_view_money ALL
+    COMMAND ${CMAKE_COMMAND}
+            -DCHECK_ROOT=${CMAKE_CURRENT_SOURCE_DIR}/src
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_view_money.cmake
+    COMMENT "Checking that views move no money")
+add_dependencies(game_plegacy check_view_money)
+
 # ---------------------------------------------------------
 #  Main executable "plegacy"
 # -----------------------------------------------------
