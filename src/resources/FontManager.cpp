@@ -75,7 +75,8 @@ int FontManager::count_wrapped_lines(std::string_view text, FontFace face,
 }
 
 std::string FontManager::truncate_to_width(std::string_view text, FontFace face,
-                                  int max_width, const TextStyle& style) {
+                                           int max_width,
+                                           const TextStyle& style) {
   if (size_text(text, face, style).width <= max_width) {
     return std::string(text);
   }

@@ -86,7 +86,8 @@ void SaveFileListBox::draw(Surface& screen, ViewPoint p, bool is_selected) {
     const int name_width = DATE_COLUMN_X - date_width - NAME_X - NAME_DATE_GAP;
     context_.font->render_text_onto(
         block,
-        context_.font->truncate_to_width(display_name, FontFace::PIZ_NUMB, name_width),
+        context_.font->truncate_to_width(display_name, FontFace::PIZ_NUMB,
+                                         name_width),
         ViewPoint{NAME_X, y}, FontFace::PIZ_NUMB, text_color);
     context_.font->render_text_onto(
         block, display_date, ViewPoint{DATE_COLUMN_X, y + 4}, FontFace::MINI,
