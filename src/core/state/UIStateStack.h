@@ -77,7 +77,7 @@ public:
   bool change_pending() const { return changed_; }
 
   // change-tracking
-  bool ui_changed() { return std::exchange(changed_, false); }
+  bool consume_ui_change() { return std::exchange(changed_, false); }
 
   const UIState& top() const { return stack_.back(); }
 

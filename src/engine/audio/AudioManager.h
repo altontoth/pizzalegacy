@@ -80,10 +80,9 @@ enum class LoopMode {
 };
 
 struct SoundEffect {
-  // Signed 16-bit stereo at 49716 Hz:
   std::vector<int16_t> samples;
   size_t playback_position = 0;
-  size_t start_offset = 0; // playback_position resets here, not to 0
+  size_t restart_position = 0;
   bool playing = false;
   bool loop = false;
 };
@@ -123,7 +122,7 @@ private:
                              int additional_amount, int total_amount);
   void fill_audio_buffer(int16_t* buffer, int sample_count);
   void mix_music(int16_t* buffer, int sample_count);
-  void mix_sounds(int16_t* buffer, int sample_count);
+  void mix_sounds(int sample_count);
 
 #if PLEGACY_ENABLE_MUSIC
   struct ADLMIDIDeleter {
@@ -133,7 +132,7 @@ private:
 #endif
   // Indexed by MusicId:
   std::vector<std::vector<uint8_t>> music_data_;
-  std::vector<float> mix_buffer_; // pre-allocated, reused each callback
+  std::vector<float> mix_buffer_;
   std::mutex music_mutex_;
 
   std::vector<std::unique_ptr<SoundEffect>> sounds_;
@@ -150,8 +149,7 @@ private:
   // Volume
   float music_volume_ = 1.0f;
   bool music_enabled_ = true;
-  // Pre-volume boost for OPL output (otherwise was too quiet):
-  float music_gain_ = 6.0f;
+  static constexpr float opl_output_gain = 6.0f;
   float sound_volume_ = 0.9f;
   // Prevent clipping when mixing
   float master_volume_ = 0.8f;

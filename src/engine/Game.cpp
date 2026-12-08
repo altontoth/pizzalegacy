@@ -32,6 +32,7 @@
 #include "engine/Random.h"
 #include "engine/RenderContext.h"
 #include "engine/Renderer.h"
+#include "engine/SDLSession.h"
 #include "engine/SDL_include.h"
 #include "engine/Screenshot.h"
 #include "engine/Version.h"
@@ -108,8 +109,8 @@ struct Overlays {
 
 } // end namespace
 
-Game::Game(LaunchOptions opts)
-    : crt_mode_override_(opts.crt_mode),
+Game::Game(SDLSession& sdl_session, LaunchOptions opts)
+    : sdl_session_(sdl_session), crt_mode_override_(opts.crt_mode),
       surface_(gfx::Surface(DisplayConstants::SCREEN_WIDTH,
                             DisplayConstants::SCREEN_HEIGHT)),
       filename_(opts.viewer_target.value_or("")),
@@ -525,7 +526,7 @@ int Game::run() {
         // transition can be coming even though the UI stack has not changed
         // yet.
         loop_state.fade_on_next_transition =
-            state.ui().ui_changed() || pending_fade->has_midpoint();
+            state.ui().consume_ui_change() || pending_fade->has_midpoint();
         pending_fade->clear_request();
         renderer.start_fade_out(pending_fade->duration_frames());
       }
@@ -535,9 +536,10 @@ int Game::run() {
 
       // Don't transition while a popup is active; the popup must be
       // dismissed first so it shows on the current view, not the new one.
-      // view_frozen() before ui_changed() so short-circuit preserves the flag.
-      const bool normal_ui_transition =
-          !renderer.is_fading() && !view_frozen() && state.ui().ui_changed();
+      bool normal_ui_transition = false;
+      if (!renderer.is_fading() && !view_frozen()) {
+        normal_ui_transition = state.ui().consume_ui_change();
+      }
 
       if (fade_out_finished_and_pending || normal_ui_transition) {
         interaction_manager_->clear();
@@ -667,37 +669,6 @@ int Game::run_exec_script(DebugConsole& console, GameState& state) const {
   return failures == 0 ? 0 : 1;
 }
 
-ScreenPoint Game::global_cursor_pos_clamped() const {
-  // Source of truth for the software cursor position. We deliberately ignore
-  // the motion event's own position: on macOS/SDL3 a motion event during a
-  // window-boundary crossing sometimes has a garbage absolute position that
-  // teleports the cursor into the middle of the screen.
-  // SDL_GetGlobalMouseState is correct, so we map it through SDL's renderer
-  // transform and clamp it to the logical render area.
-  float global_x = 0.0f;
-  float global_y = 0.0f;
-  SDL_GetGlobalMouseState(&global_x, &global_y);
-
-  int win_x = 0;
-  int win_y = 0;
-  SDL_GetWindowPosition(sdl_.window.get(), &win_x, &win_y);
-
-  float render_x = 0.0f;
-  float render_y = 0.0f;
-  SDL_RenderCoordinatesFromWindow(
-      sdl_.renderer.get(), global_x - static_cast<float>(win_x),
-      global_y - static_cast<float>(win_y), &render_x, &render_y);
-
-  return ScreenPoint{
-      std::clamp(static_cast<int>(render_x), 0,
-                 DisplayConstants::SCREEN_WIDTH - 1),
-      std::clamp(static_cast<int>(render_y), 0, display_height_ - 1)};
-}
-
-// Enables the workaround for the macOS window-boundary cursor bug described
-// in global_cursor_pos_clamped(). Currently disabled everywhere.
-constexpr bool USE_GLOBAL_CURSOR_POS = false;
-
 void Game::handle_events(LoopState& loop_state) {
   SDL_Event event;
   while (SDL_PollEvent(&event)) {
@@ -710,9 +681,6 @@ void Game::handle_events(LoopState& loop_state) {
     if (event.type == SDL_EVENT_MOUSE_MOTION) {
       if (cursor_manager_->relative_mouse_mode()) {
         pointer_->on_relative_motion(event.motion);
-      }
-      else if constexpr (USE_GLOBAL_CURSOR_POS) {
-        pointer_->position(global_cursor_pos_clamped());
       }
       else {
         cursor_manager_->pointer_over_bars(

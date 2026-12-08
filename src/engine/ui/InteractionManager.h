@@ -282,13 +282,27 @@ private:
   };
   [[nodiscard]] HitResult hit_test(ViewPoint p) const;
   [[nodiscard]] bool hit_testable(const InteractionItem& item) const;
-  void dispatch_click(const InteractionItem& item, MouseButton btn,
+  struct DispatchTarget {
+    DispatchTarget(const InteractionItem& item)
+        : name(item.name), rect(item.rect), callback(item.callback),
+          tooltip_cb(item.tooltip_cb) {}
+
+    std::string name;
+    ViewRect rect;
+    Callback callback;
+    TooltipCb tooltip_cb;
+  };
+  void dispatch_click(const DispatchTarget& target, MouseButton btn,
                       ViewPoint p);
 
   [[nodiscard]] static MouseButton to_button(const SDL_Event& e) noexcept;
   void handle_tooltip(const TooltipCb& tooltip_cb, const InteractionEvent& ev);
-  void dispatch(const InteractionItem& item, InteractionEvent::Type type,
-                MouseButton btn, ViewPoint p, ViewPoint delta = {}) const;
+  void dispatch(const DispatchTarget& target, InteractionEvent::Type type,
+                MouseButton btn, ViewPoint p, ViewPoint delta = {});
+  void dispatch_if_registered(ItemID id, InteractionEvent::Type type,
+                              MouseButton btn, ViewPoint p);
+  void release_button(ItemID id, MouseButton btn, ViewPoint p, bool inside,
+                      int clicks);
   void finish_drag(ViewPoint p);
   const std::deque<InteractionItem>& items() const { return items_; }
   // Bumped whenever an item is added or removed.

@@ -246,6 +246,12 @@ private:
   void rebuild_axes();
 
   enum class TextRoute { Block, ToSinkExlusive, Normal };
+  Action action_in_text_mode(Action a) const noexcept {
+    if (text_active_ && a == Action::Exit) {
+      return Action::CancelInput;
+    }
+    return a;
+  }
   TextRoute route_in_text_mode(Action a) const noexcept {
     if (!text_active_) {
       return TextRoute::Normal;

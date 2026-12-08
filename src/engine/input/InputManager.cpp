@@ -372,10 +372,7 @@ void InputManager::evaluate_bindings_for_key_up(Key k) {
     if (bind.key != k) {
       continue;
     }
-    Action a = bound_action;
-    if (a == Action::Exit && text_active_) {
-      a = Action::CancelInput;
-    }
+    const Action a = action_in_text_mode(bound_action);
 
     if (text_owns_release) {
       actions_down_.erase(a);

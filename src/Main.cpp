@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "engine/Game.h"
+#include "engine/SDLSession.h"
 #include "engine/SDL_include.h"
 #include "engine/Version.h"
 
@@ -157,6 +158,7 @@ int main(int argc, char* argv[]) {
 
   Game::LaunchOptions opts = parse_args(argc, argv);
 
-  auto game = std::make_unique<Game>(std::move(opts));
+  SDLSession sdl_session;
+  auto game = std::make_unique<Game>(sdl_session, std::move(opts));
   return game->run();
 }

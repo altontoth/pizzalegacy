@@ -26,7 +26,6 @@ void Renderer::add_layers(Renderable* r) {
 }
 
 void Renderer::render() {
-  // For now all layers have to be full screen size
   ensure_backbuffer(DisplayConstants::SCREEN_WIDTH,
                     DisplayConstants::SCREEN_HEIGHT);
 
