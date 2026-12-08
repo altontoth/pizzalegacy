@@ -12,7 +12,6 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
-#include <numeric>
 
 #include "core/common/Ids.h"
 #include "core/debug/DebugCommands.h"
@@ -769,14 +768,6 @@ void Game::handle_resize_event(const SDL_Event& event, LoopState& loop_state) {
   int new_width = event.window.data1;
   int new_height = event.window.data2;
 
-  // In fullscreen, aspect ratio enforcement is not needed due to letterboxing.
-  if (!loop_state.game_state.options().fullscreen) {
-    if (!enforce_aspect_ratio(sdl_.window.get(), new_width, new_height)) {
-      // Skip further handling as a new SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED will
-      // be triggered
-      return;
-    }
-  }
   loop_state.game_state.window_size(new_width, new_height);
   loop_state.context.cursor->update_scaled_cursor(new_width, new_height);
 
@@ -979,64 +970,6 @@ void Game::apply_fullscreen(bool enabled) {
   if (!SDL_SetWindowFullscreen(sdl_.window.get(), enabled)) {
     Logger::warn("Failed to set fullscreen {}: {}", enabled, SDL_GetError());
   }
-}
-
-// Returns true if the window size was let through without issue,
-// and false when there will be another resize event coming
-bool Game::enforce_aspect_ratio(SDL_Window* window, int new_width,
-                                int new_height) {
-  // Calculate the target aspect ratio in reduced form
-  const int gcd = std::gcd(DisplayConstants::SCREEN_WIDTH, display_height_);
-  const int target_width_ratio = DisplayConstants::SCREEN_WIDTH / gcd;
-  const int target_height_ratio = display_height_ / gcd;
-  // Logger::debug("TWR: {}, THR: {}", target_width_ratio, target_height_ratio);
-
-  // Calculate the current aspect ratio
-  int corrected_width = new_width;
-  int corrected_height = new_height;
-
-  // Determine which dimension needs correction
-  if (new_width * target_height_ratio > new_height * target_width_ratio) {
-    Logger::debug("{} * {} ({}) >  {} * {} ({})", new_width,
-                  target_height_ratio, new_width * target_height_ratio,
-                  new_height, target_width_ratio,
-                  new_height * target_width_ratio);
-    // Too wide: adjust the width
-    corrected_width = new_height * target_width_ratio / target_height_ratio;
-    Logger::debug("Adjusting width from {} to {}", new_width, corrected_width);
-  }
-  else if (new_width * target_height_ratio < new_height * target_width_ratio) {
-    Logger::debug("{} * {} ({}) <  {} * {} ({})", new_width,
-                  target_height_ratio, new_width * target_height_ratio,
-                  new_height, target_width_ratio,
-                  new_height * target_width_ratio);
-    // Too tall: adjust the height
-    corrected_height = new_width * target_height_ratio / target_width_ratio;
-    Logger::debug("Adjusting height from {} to {}", new_height,
-                  corrected_height);
-  }
-
-  // Only set the window size if it needs to be corrected
-  if (corrected_width != new_width || corrected_height != new_height) {
-    if (!window_resizing_in_progress_) {
-      window_resizing_in_progress_ = true;
-    }
-    else {
-      // If we've just sent a window resize event but still aren't quite there
-      // we're just going to pretend it's fine now, since we don't want to keep
-      // trying to resize by a few pixels (that doesn't happen luckily, but it
-      // also means I can't use the return value of this function to determine
-      // if I can expect another resize event or not. So, just return true if
-      // we've just sent a previous request.
-      window_resizing_in_progress_ = false;
-      return true;
-    }
-    Logger::debug("Correcting size!");
-    SDL_SetWindowSize(window, corrected_width, corrected_height);
-    return false;
-  }
-  window_resizing_in_progress_ = false;
-  return true;
 }
 
 int Game::get_display_height(bool crt_mode) {
