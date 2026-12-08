@@ -40,14 +40,12 @@ constexpr int NORMALITY_MIN_CATEGORIES = 5;
 constexpr int NORMALITY_CATEGORY_BASE = 70;
 constexpr int NORMALITY_CATEGORY_STEP = 10;
 
-// Relaxed judging. The percent of the score for getting the reference's
-// ingredients right, the rest for their shares of the weight, how far the total
-// weight may differ from the reference's before you get any penalty, and what
-// each percent past that then costs.
-constexpr int RELAXED_INGREDIENT_PERCENT = 50;
-constexpr int RELAXED_RATIO_PERCENT = MAX_SCORE - RELAXED_INGREDIENT_PERCENT;
-constexpr int RELAXED_WEIGHT_FREE_BAND_PERCENT = 10;
-constexpr int RELAXED_WEIGHT_PENALTY_PER_PERCENT = 1;
+constexpr int RELAXED_INGREDIENT_SHARE_PERCENT = 50;
+constexpr int RELAXED_RATIO_PERCENT =
+    MAX_SCORE - RELAXED_INGREDIENT_SHARE_PERCENT;
+constexpr int RELAXED_ZERO_SCORE_LIGHT_PERCENT = 60;
+constexpr int RELAXED_ZERO_SCORE_HEAVY_PERCENT =
+    2 * RELAXED_ZERO_SCORE_LIGHT_PERCENT;
 
 // Refinement calculation
 constexpr int REFINEMENT_DIVISOR = 2;
@@ -237,6 +235,17 @@ IngredientWeights weight_by_ingredient(const Pizza& pizza) {
   return weights;
 }
 
+int scale_by_total_weight(int score, int own_total, int ref_total) {
+  const int cutoff = own_total < ref_total ? RELAXED_ZERO_SCORE_LIGHT_PERCENT
+                                           : RELAXED_ZERO_SCORE_HEAVY_PERCENT;
+  const int weight_deviation =
+      std::abs(own_total - ref_total) * 100 / ref_total;
+  if (weight_deviation >= cutoff) {
+    return 0;
+  }
+  return score * (cutoff - weight_deviation) / cutoff;
+}
+
 int composition_mismatch(const IngredientWeights& reference,
                          const IngredientWeights& attempt) {
   auto total = [](const IngredientWeights& weights) {
@@ -268,7 +277,8 @@ int composition_mismatch(const IngredientWeights& reference,
     }
   }
   const int distinct = static_cast<int>(reference.size()) + exclusive;
-  const int ingredient_percent = RELAXED_INGREDIENT_PERCENT * shared / distinct;
+  const int ingredient_percent =
+      RELAXED_INGREDIENT_SHARE_PERCENT * shared / distinct;
 
   // Compare each ingredient's share of the whole pizza, including ingredients
   // that are present in only one of the pizzas.
@@ -289,19 +299,11 @@ int composition_mismatch(const IngredientWeights& reference,
     }
   }
   share_difference = std::min(share_difference, per_mille);
-  int ratio_percent =
+  const int ratio_percent =
       RELAXED_RATIO_PERCENT * (per_mille - share_difference) / per_mille;
 
-  // The weight penalty only reduces the share score, so a pizza with the
-  // right ingredients can never lose more than its share score.
-  int weight_deviation = std::abs(own_total - ref_total) * 100 / ref_total;
-  if (weight_deviation > RELAXED_WEIGHT_FREE_BAND_PERCENT) {
-    ratio_percent -= (weight_deviation - RELAXED_WEIGHT_FREE_BAND_PERCENT) *
-                     RELAXED_WEIGHT_PENALTY_PER_PERCENT;
-    ratio_percent = std::max(ratio_percent, 0);
-  }
-
-  return MAX_SCORE - (ingredient_percent + ratio_percent);
+  return MAX_SCORE - scale_by_total_weight(ingredient_percent + ratio_percent,
+                                           own_total, ref_total);
 }
 } // namespace
 
