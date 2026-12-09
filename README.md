@@ -28,7 +28,11 @@ frequently goes on sale for under a euro:
 If you have a legal copy of the original DOS game on disk, that works too.
 
 The original game manual is available online at
-[pizzatycoon.org](https://www.pizzatycoon.org/p/manual.html).
+[pizzatycoon.org](https://www.pizzatycoon.org/p/manual.html). The standard
+recipes from its cook book are in the game itself: right-click a standard
+pizza, or use the Cook book button on the baking screen.
+
+![Cook book](screenshots/cookbook.png)
 
 ## Running the game
 
@@ -45,12 +49,14 @@ Settings, key bindings, saved games, and screenshots are stored per user:
 
 This directory contains subdirectories for `saves/` (saved games),
 `screenshots/` (in-game screenshots), and `recipes/` (pizza recipe `.pc`
-files). On the recipe list, right-click a recipe to export it to `recipes/`
-or right-click the NEW row to import recipe files. Standard pizzas can't be
-imported or exported.
+files). On the recipe list, right-click a recipe to rename or export it to
+`recipes/`, or right-click the NEW row to import recipe files. The import
+screen previews the recipes and lets you select several at once.
+Standard pizzas can't be imported or exported.
 
 Game settings (resolution, volume, autosaves, optional bug fixes, and more)
-are changed from the in-game options screen. The rules (bug fixes, quality of
+are changed from the in-game options screen. Turn on "Show advanced options"
+there for the settings that used to be config file only. The rules (bug fixes, quality of
 life improvements, win condition and advanced balance options) are stored
 in the save game, so a loaded game keeps the rules it was started with.
 Changing them from the main menu changes the rules for new games; to change a
@@ -60,9 +66,6 @@ use them for new games from then on. Keyboard and gamepad bindings are changed
 on the Key bindings screen under Controls, or by editing `bindings.conf` in the
 directory above; the file is created on first launch and documents all actions
 and their default bindings.
-gamepad bindings are changed on the Key bindings screen under Controls, or by
-editing `bindings.conf` in the directory above; the file is created on first
-launch and documents all actions and their default bindings.
 
 ## Current status
 
@@ -83,12 +86,18 @@ intentional differences.
 
 Some examples:
 
+- A tutorial (New game > Tutorial) that walks you through renting your first
+  restaurant, furnishing it, baking a pizza, hiring staff, buying ingredients
+  and opening for business
+- The cook book, so you can look up the standard recipes without leaving the game
 - Auto-saving, plus a save/load menu showing in-game date, players and city
 - Keyboard navigation throughout menus
 - Modern mouse support: drag-scrolling and zooming the city map, scroll wheels in lists
 - Support for modern displays, including configurable scaling and vsync
 - Optional fixes for original bugs, such as the win condition only checking
   Paris instead of all ten cities
+
+![Tutorial](screenshots/tutorial.png)
 
 ## Building
 

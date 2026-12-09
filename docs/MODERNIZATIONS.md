@@ -19,6 +19,19 @@ there are some that are just always in effect.
 * Game options are split into sections, with new options added for engine and
   gameplay features (e.g. FPS, vsync, auto save, etc.).
 
+### Tutorial
+
+* New game > Tutorial walks you through renting your first restaurant,
+  furnishing it, baking a pizza, hiring staff, buying ingredients and opening
+  for business.
+
+### Recipe screens
+
+* The original could import and export recipes too; this now has dedicated
+  screens. Right-click a recipe to rename it or export it, or right-click the
+  NEW row to import. The import screen previews the recipes and lets you select
+  several at once.
+
 ### Shift-Tab goes to previous restaurant
 
 * Like in the original you can switch between restaurants by pressing the "Tab"
@@ -141,7 +154,16 @@ Original started at $10,000, with this setting on it starts at $1,000 so you
 can see more detail early on in the game.
 
 ### Tooltips
-Add tooltips to various screens for more clarity on what things mean.
+Add tooltips to various screens for more clarity on what things mean, for
+example on the popularity and pizza quality icons.
+
+### Tab cycles through your restaurants on the city map
+Pressing Tab on the city map selects your restaurants one after the other, like
+Tab does in the restaurant view.
+
+### Read-only pizza page goes back on click
+On a pizza page you can't edit, a click anywhere takes you back as if you had
+clicked the Back button.
 
 ### Capacity bars rescale with demand
 In the original the capacity screen's bars stop growing once demand passes a

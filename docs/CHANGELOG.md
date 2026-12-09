@@ -1,3 +1,106 @@
+1.0.0-beta.3 (2026-12-09)
+
+Beta 3 focuses on new players: there is now a tutorial, and I've also added the
+cook book to the game, so you can see how to create the standard recipes
+without having to leave the game and go hunt for PDFs. There is now also
+a relaxed judging mode.
+
+* New
+  * New game > Tutorial walks you through renting your first restaurant,
+    furnishing it, baking a pizza, hiring staff, buying ingredients and opening
+    for business.
+  * A cook book inside the game: right-click a standard pizza, or use the Cook
+    book button while in the baking screen.
+  * Right-click a recipe to rename or export it, or right click the NEW row to
+    import recipes from disk. This now has a dedicated screen where you can
+    preview the recipes and do multi-select for importing as well.
+  * Relaxed pizza judging, which looks at the ingredients and their weights
+    rather than each exact position and rotation. This does not impact the
+    pizza competitions.
+  * Which rules you have active is now stored in the save game, and a mission
+    records the rules it was played under (it could be impossible to play a
+    mission if the mission had a lot easier settings for example).
+  * "Show advanced options" puts the settings that used to be config file only
+    on the options screens.
+  * A Key bindings screen under Controls.
+  * Ctrl+1 to Ctrl+5 now set the game speed.
+  * A Smoothing option for the text, or the text and graphics. It takes effect
+    after a restart.
+  * With quality of life improvements on: Tab cycles through your restaurants
+    on the city map, the capacity bars rescale when demand is very high, and a
+    click on a read-only pizza page takes you back as if you clicked the Back
+    button.
+  * Player colors in the city map's Player and Range lists, and tooltips on the
+    popularity and pizza quality icons.
+  * An option, on by default, to count yesterday's order fulfillment towards
+    popularity. The DOS version always applies the full penalty (which I think
+    was a bug).
+  * Original DOS Pizza Tycoon `.GAM` save games can be loaded from the console
+    with `game loadlegacy <path>`. This is still under development; let me know
+    if you have any old save games and notice any issues.
+
+* Fixes
+  * Saving failed after importing a recipe with accented letters in its name
+    (#20, reported by @salexandarz).
+  * Characters started a new game with no honesty, so staff stole far more
+    often than intended.
+  * With only human players, player 1's turn could be skipped at the end of a
+    day.
+  * Starting a new game after another one kept state from the old game.
+  * Nobody could win the Best Imitator award.
+  * The mayor's quarterly award was often skipped, and the investor and trade
+    awards only looked at the donations instead of also looking at the intended
+    metrics.
+  * Top-up deliveries on a supplier contract were free.
+  * A restaurant with no capacity served all of its demand instead of none of it.
+  * A loaded game could judge the menu's imitation score differently from the
+    game that was saved.
+  * Company stats and computer players' expansion counted properties in other
+    cities.
+  * One specific business premise in Berlin looks like a restaurant even
+    without any player using it, and in our version it couldn't be rented or
+    bought. It now looks like a more regular business premise instead of a
+    restaurant, and can be used like any other.
+  * The mayor's announcement reached players who were away only after they got
+    back.
+  * Exported recipes lacked the customer ratings, six ingredients had the wrong
+    calories, and file lists stopped one row short of the last file.
+  * Standard pizzas now show their name properly.
+  * Scrolling with a trackpad or smooth-scrolling mouse works properly.
+  * Escape cancels text input again instead of asking to quit.
+  * The game path selection dialog could end up behind the game window.
+  * Two roads pointed the wrong way
+  * One manager alert used the wrong restaurant name.
+
+* Closer to the original
+  * The attack scene runs at the original's speed, and movement, weapons,
+    collisions and damage follow it more closely. The arrest sequence can give
+    you more time.
+  * Attacks write destroyed furniture and kitchen machines off the victim's
+    books, and you can claim the damage on fire insurance.
+  * Bookkeeping keeps the balances and monthly figures the original keeps. This
+    changes how much the bank lends you and what the daily profit and liquidity
+    charts show. The weekly loss milestone is gone, since the original never
+    implemented it.
+  * Suppliers now use up stock and change their prices. Contracts and unpaid
+    bills only count while you are in the supplier's city, loyalty takes longer
+    to earn, and bigger discounts are refused less often.
+  * Heat waves and trade embargoes last weeks instead of days.
+  * Popularity is calculated at the end of the day, so a reputation hit takes
+    effect a day later than before.
+  * How busy a restaurant looks and sounds follows the day's demand.
+  * A forced closure no longer reopens your restaurant for you.
+  * With competitors nearby and fewer than three standard pizzas on the menu,
+    your restaurant gets only a third of its share of customers.
+  * Police fines stay between $4,000 and $500,000, and weapons offenses get the
+    original's fixed jail terms.
+  * Pizza competitions only get harder when a human wins, and players who are
+    in prison, on holiday or out of the game don't take part.
+  * The pizza price now affects demand the way the original calculates it.
+  * Floors count for twice as much in the customer ratings.
+  * Text spacing comes from the original font files, and the depot, stock cover
+    and customer ratings screens line up better.
+
 1.0.0-beta.2 (2026-09-13)
 
 Lots of fixes, some new features; did a lot of work to compare the original
