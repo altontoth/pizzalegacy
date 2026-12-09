@@ -76,7 +76,7 @@ std::vector<Step> recipe_steps() {
       },
       Step{
           .name = "recipe_list",
-          .text = "This is your recipe list. The first page holds the "
+          .text = "This is your recipe list. The first page shows the "
                   "standard pizzas from the cook book. You haven't baked any "
                   "of them yet. Let's start with a Pizza Margherita.",
           .screen = on_screen<PizzaDesignState>,
@@ -127,7 +127,7 @@ std::vector<Step> recipe_steps() {
       },
       Step{
           .name = "pizza_base",
-          .text = "The four boxes at the top hold the ingredients: "
+          .text = "The four boxes at the top open the ingredients: "
                   "vegetables, meat, fruit, and cheese with the herbs. Pick "
                   "one and click the pizza to put a piece down. A right-click "
                   "takes the last one off again, and the chopper at the "

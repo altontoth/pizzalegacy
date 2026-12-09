@@ -96,10 +96,11 @@ std::vector<Step> staff_steps() {
       },
       Step{
           .name = "chef_stats",
-          .text = "For a chef, COOKING is the stat to look at first. Check "
-                  "the others as well: each of them has an impact on what "
-                  "kind of employee this is. PAYMENT is the wage they ask "
-                  "for.",
+          .text = "For a chef, COOKING is the stat to look at first, and "
+                  "PIZZAS/DAY says how many pizzas they can make in a day. "
+                  "Check the others as well: each of them has an impact on "
+                  "what kind of employee this is. PAYMENT is the wage they "
+                  "get (per week).",
           .screen = on_screen<StaffViewState>,
           .click_filter = ClickFilter::target_only(),
           .panel = PanelPlace::Bottom,
@@ -141,8 +142,9 @@ std::vector<Step> staff_steps() {
       },
       Step{
           .name = "hire_waiter",
-          .text = "For a waiter it is SERVING that counts most, next to "
-                  "the other stats. Pick one and click HIRE.",
+          .text = "For a waiter look at the SERVING stat, and the "
+                  "other stats just like with the chef. Pick one "
+                  "and click HIRE.",
           .screen = on_screen<StaffViewState>,
           .target = "HIRE",
           .click_filter = ClickFilter::allow(applicant_items),
