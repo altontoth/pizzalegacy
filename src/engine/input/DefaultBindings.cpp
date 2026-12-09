@@ -36,7 +36,6 @@ void configure_default_bindings(InputManager& in) {
   in.bind_button(chord("Ctrl+4"), Action::TimeScale5);
   in.bind_button(chord("Ctrl+5"), Action::TimeScale10);
 
-  // This is automatically bound to CancelInput in text input mode:
   in.bind_button(chord("Escape"), Action::Exit);
 
   in.bind_fixed(chord("Enter"), Action::SubmitInput);

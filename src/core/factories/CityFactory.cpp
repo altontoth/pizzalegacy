@@ -36,7 +36,7 @@ using namespace core;
 struct DistrictDataRaw {
   uint8_t traffic_intensity;
   uint8_t id;
-  char name[24];
+  text::NameField<24> name;
   uint8_t unknown_2[4];
   uint8_t control_screen_alternate_color;
   uint8_t unknown_10a[9];
@@ -324,7 +324,7 @@ void CityFactory::load_districts(std::ifstream& is, uint8_t district_count) {
     is.read(reinterpret_cast<char*>(&raw), sizeof(raw));
 
     // Create the District object
-    auto name = text::iso8859_1_to_utf8(raw.name);
+    auto name = raw.name.utf8();
     auto district = std::make_unique<District>(i, name);
 
     district->id(raw.id);

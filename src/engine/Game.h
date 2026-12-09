@@ -10,7 +10,6 @@
 #include <optional>
 #include <string>
 #include <vector>
-#include "engine/SDLSession.h"
 #include "engine/SDL_include.h"
 
 #include "audio/AudioManager.h"
@@ -31,6 +30,7 @@
 
 class ConsoleLayer;
 class DebugConsole;
+class SDLSession;
 class TutorialLayer;
 
 class Game {
@@ -50,7 +50,7 @@ public:
     std::optional<std::string> card_text;   // --card <text>
   };
 
-  Game(LaunchOptions opts);
+  Game(SDLSession& sdl_session, LaunchOptions opts);
   ~Game();
   // Process exit code; non-zero when a --exec script had a command fail.
   int run();
@@ -80,17 +80,13 @@ private:
   CaptureView view_for_capture(GameState& gs);
   void apply_fullscreen(bool enabled);
   void load_game_data();
-  bool enforce_aspect_ratio(SDL_Window*, int, int);
   void handle_events(LoopState& loop_state);
   void handle_resize_event(const SDL_Event& event, LoopState& loop_state);
-  ScreenPoint global_cursor_pos_clamped() const;
   static int get_display_height(bool crt_mode);
   SDL_Texture* create_display_texture(int display_height) const;
 
-  // SDLSession needs to be declared first so it's destroyed last:
-  SDLSession sdl_session_;
+  SDLSession& sdl_session_;
 
-  bool window_resizing_in_progress_{false};
   int display_height_{DisplayConstants::SCREEN_HEIGHT};
   std::optional<bool> crt_mode_override_;
   std::unique_ptr<BobManager> bob_manager_;

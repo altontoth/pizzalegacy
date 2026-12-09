@@ -69,6 +69,14 @@ constexpr const char* no_dialog_message =
     "No folder dialog is available on this system. Pass --game-path <folder>, "
     "or put game_path into the settings file.";
 
+SDL_Window* game_window() {
+  int count = 0;
+  SDL_Window** windows = SDL_GetWindows(&count);
+  SDL_Window* window = (windows && count > 0) ? windows[0] : nullptr;
+  SDL_free(static_cast<void*>(windows));
+  return window;
+}
+
 // Keep the FolderAnswer alive until the asynchronous callback runs. The
 // callback owns this heap-allocated shared_ptr and releases it when done.
 void folder_chosen(void* userdata, const char* const* filelist, int) {
@@ -93,7 +101,7 @@ void FolderDialog::open() {
   }
   answer_ = std::make_shared<FolderAnswer>();
   auto* held = new std::shared_ptr<FolderAnswer>(answer_);
-  SDL_ShowOpenFolderDialog(folder_chosen, held, nullptr, nullptr, false);
+  SDL_ShowOpenFolderDialog(folder_chosen, held, game_window(), nullptr, false);
 }
 
 std::optional<std::string> FolderDialog::take_choice() {
@@ -106,7 +114,7 @@ std::optional<std::string> FolderDialog::take_choice() {
     Logger::warn("Folder dialog failed: {}", answer->error);
     std::cerr << no_dialog_message << "\n";
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Error", no_dialog_message,
-                             nullptr);
+                             game_window());
     return std::nullopt;
   }
   if (answer->path.empty()) {
@@ -117,7 +125,7 @@ std::optional<std::string> FolderDialog::take_choice() {
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Error",
                              "Could not find PT.EXE in this directory or any "
                              "known Steam/GOG subdirectory.",
-                             nullptr);
+                             game_window());
     open();
     return std::nullopt;
   }

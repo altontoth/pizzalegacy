@@ -12,6 +12,8 @@
 #include "core/mission/MissionScoring.h"
 #include "core/mission/MissionTarget.h"
 #include "core/save/SaveGameManager.h"
+#include "core/save/legacy/LegacySaveLoader.h"
+#include "core/save/legacy/LegacySaveReader.h"
 #include "core/state/ClockRate.h"
 #include "core/state/EndOfDayCause.h"
 #include "core/state/GameOptions.h"
@@ -31,12 +33,16 @@
 #include "resources/util/FileUtils.h"
 
 #include <charconv>
+#include <cstdint>
 #include <cstdio>
+#include <fstream>
+#include <iterator>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <variant>
+#include <vector>
 
 using namespace debug::command;
 
@@ -146,6 +152,69 @@ Examples:
               compat::format("Failed to load game from: {}", filename));
         }
 
+        return result;
+      },
+  };
+}
+
+static CommandDef make_game_loadlegacy() {
+  return CommandDef{
+      .name = "loadlegacy",
+      .description = "Load an original Pizza Tycoon .GAM save",
+      .help_text = R"(Usage: game loadlegacy <path>
+
+Loads an original 1994 Pizza Tycoon save file (.GAM). Under development, don't
+expect parity with original yet.
+
+Example:
+  game loadlegacy /path/to/SAVETEST.GAM
+)",
+      .args =
+          {
+              ArgSpec{
+                  .name = "path",
+                  .type = ArgType::String,
+                  .optional = false,
+                  .default_provider = DefaultProvider::None,
+                  .description = "Path to a .GAM file",
+              },
+          },
+      .handler = [](const CommandContext& ctx) -> CommandResult {
+        std::string path = ctx.string_arg(0);
+
+        std::ifstream in(path, std::ios::binary);
+        if (!in) {
+          return CommandResult::error(
+              compat::format("Cannot open file: {}", path));
+        }
+        std::vector<uint8_t> data((std::istreambuf_iterator<char>(in)),
+                                  std::istreambuf_iterator<char>());
+
+        auto parsed = save::legacy::LegacySaveReader::parse(data);
+        if (!parsed) {
+          return CommandResult::error(
+              compat::format("Not a valid .GAM save: {}", path));
+        }
+
+        std::string mismatch;
+        save::legacy::LegacySaveReader::check_headers(*parsed, &mismatch);
+
+        save::legacy::LegacySaveLoader::load(*parsed, ctx.state, ctx.context);
+
+        auto d = parsed->date();
+        CommandResult result = CommandResult::success().add_message(
+            compat::format("Loaded legacy save {} ({}-{}-{}, {} humans)", path,
+                           d.day, d.month, d.year, parsed->human_players));
+        if (!mismatch.empty()) {
+          result.add_message(compat::format("Warning: block '{}' is not where "
+                                            "the save's own addresses put it",
+                                            mismatch));
+        }
+        if (parsed->consumed != data.size()) {
+          result.add_message(compat::format(
+              "Warning: parse consumed {} of {} bytes (unrecognised layout)",
+              parsed->consumed, data.size()));
+        }
         return result;
       },
   };
@@ -1151,6 +1220,7 @@ CommandDef make_game_commands() {
   }
       .add_subcommand(make_game_save())
       .add_subcommand(make_game_load())
+      .add_subcommand(make_game_loadlegacy())
       .add_subcommand(make_game_exit())
       .add_subcommand(make_game_date())
       .add_subcommand(make_game_options())

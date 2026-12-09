@@ -62,7 +62,6 @@ InteractionManager::HitResult InteractionManager::hit_test(ViewPoint p) const {
   return result;
 }
 
-// Handles items_ being modified during iteration (callbacks can destroy items).
 void InteractionManager::process(const SDL_Event& e) {
   switch (e.type) {
   case SDL_EVENT_MOUSE_BUTTON_DOWN: {
@@ -177,16 +176,7 @@ void InteractionManager::process(const SDL_Event& e) {
           pressed_right_id_ = 0;
         }
 
-        dispatch(*item, InteractionEvent::Type::ButtonUp, btn, p);
-        if (inside) {
-          if (clicks >= 2) {
-            dispatch(*item, InteractionEvent::Type::DoubleClick, btn, p);
-          }
-          dispatch_click(*item, btn, p);
-        }
-        else {
-          dispatch(*item, InteractionEvent::Type::Cancelled, btn, p);
-        }
+        release_button(normal_pressed_id, btn, p, inside, clicks);
       }
       else {
         if (btn == MouseButton::Left) {
@@ -210,16 +200,7 @@ void InteractionManager::process(const SDL_Event& e) {
           item->active_right = false;
         }
 
-        dispatch(*item, InteractionEvent::Type::ButtonUp, btn, p);
-        if (inside) {
-          if (clicks >= 2) {
-            dispatch(*item, InteractionEvent::Type::DoubleClick, btn, p);
-          }
-          dispatch_click(*item, btn, p);
-        }
-        else {
-          dispatch(*item, InteractionEvent::Type::Cancelled, btn, p);
-        }
+        release_button(id, btn, p, inside, clicks);
       }
     }
     break;
@@ -286,13 +267,11 @@ bool InteractionManager::hit_testable(const InteractionItem& item) const {
   return !hit_filter_ || hit_filter_(item.name);
 }
 
-void InteractionManager::dispatch_click(const InteractionItem& item,
+void InteractionManager::dispatch_click(const DispatchTarget& target,
                                         MouseButton btn, ViewPoint p) {
-  // Copy because the callback could destroy the item.
-  const std::string name = item.name;
-  dispatch(item, InteractionEvent::Type::Click, btn, p);
+  dispatch(target, InteractionEvent::Type::Click, btn, p);
   if (on_click_) {
-    on_click_(name, btn);
+    on_click_(target.name, btn);
   }
 }
 
@@ -333,8 +312,6 @@ void InteractionManager::update_mouse(ScreenPoint sp) {
   last_logical_mouse_pos_ = p;
 
   const auto hit = hit_test(p);
-  ItemID found_normal = hit.normal;
-  auto blocker = hit.blocker;
 
   // If the drag source vanished, abandon the drag
   if (drag_source_ != 0 && lookup_item(drag_source_) == nullptr) {
@@ -356,8 +333,6 @@ void InteractionManager::update_mouse(ScreenPoint sp) {
     }
   }
 
-  // While a drag is active, suppress hover/enter/leave on every other item.
-  // Forcing found_normal to 0 also fires a Leave on whatever was last hovered.
   if (drag_active_) {
     if (p.x != drag_last_pos_.x || p.y != drag_last_pos_.y) {
       if (auto* src = lookup_item(drag_source_)) {
@@ -367,9 +342,11 @@ void InteractionManager::update_mouse(ScreenPoint sp) {
       }
       drag_last_pos_ = p;
     }
-    found_normal = 0;
-    blocker.reset();
   }
+
+  const bool hover_suppressed = drag_active_;
+  const ItemID found_normal = hover_suppressed ? 0 : hit.normal;
+  const auto blocker = hover_suppressed ? std::nullopt : hit.blocker;
 
   if (found_normal != current_hover_) {
     if (current_hover_ != 0) {
@@ -401,7 +378,6 @@ void InteractionManager::update_mouse(ScreenPoint sp) {
     }
   }
 
-  // Collect background states upfront to avoid iterator invalidation
   {
     struct BgItemState {
       ItemID id;
@@ -436,11 +412,14 @@ void InteractionManager::update_mouse(ScreenPoint sp) {
         else {
           dispatch(*item, InteractionEvent::Type::Leave, MouseButton::Left, p);
         }
-        item->hovered = state.now_inside;
+        if (auto* registered = lookup_item(state.id)) {
+          registered->hovered = state.now_inside;
+        }
       }
 
       if (state.now_inside) {
-        dispatch(*item, InteractionEvent::Type::Hover, MouseButton::Left, p);
+        dispatch_if_registered(state.id, InteractionEvent::Type::Hover,
+                               MouseButton::Left, p);
       }
     }
   }
@@ -473,23 +452,42 @@ MouseButton InteractionManager::to_button(const SDL_Event& e) noexcept {
                                               : MouseButton::Right;
 }
 
-void InteractionManager::dispatch(const InteractionItem& item,
-                                  InteractionEvent::Type type, MouseButton btn,
-                                  ViewPoint p, ViewPoint delta) const {
+void InteractionManager::dispatch_if_registered(ItemID id,
+                                                InteractionEvent::Type type,
+                                                MouseButton btn, ViewPoint p) {
+  if (const auto* item = lookup_item(id)) {
+    dispatch(*item, type, btn, p);
+  }
+}
 
-  // Copy callbacks before dispatching since the callback may destroy the item.
-  const auto cb = item.callback;
-  const auto tooltip_cb = item.tooltip_cb;
-  const auto local_pos = p - item.rect.point();
+void InteractionManager::release_button(ItemID id, MouseButton btn, ViewPoint p,
+                                        bool inside, int clicks) {
+  dispatch_if_registered(id, InteractionEvent::Type::ButtonUp, btn, p);
+  if (!inside) {
+    dispatch_if_registered(id, InteractionEvent::Type::Cancelled, btn, p);
+    return;
+  }
+  if (clicks >= 2) {
+    dispatch_if_registered(id, InteractionEvent::Type::DoubleClick, btn, p);
+  }
+  if (const auto* item = lookup_item(id)) {
+    dispatch_click(*item, btn, p);
+  }
+}
+
+void InteractionManager::dispatch(const DispatchTarget& target,
+                                  InteractionEvent::Type type, MouseButton btn,
+                                  ViewPoint p, ViewPoint delta) {
+  const auto local_pos = p - target.rect.point();
   const InteractionEvent ev{.type = type,
                             .button = btn,
                             .pos = p,
                             .local = ViewPoint{local_pos.dx, local_pos.dy},
                             .delta = delta};
 
-  cb(ev);
+  target.callback(ev);
 
-  const_cast<InteractionManager*>(this)->handle_tooltip(tooltip_cb, ev);
+  handle_tooltip(target.tooltip_cb, ev);
 }
 
 void InteractionManager::finish_drag(ViewPoint p) {

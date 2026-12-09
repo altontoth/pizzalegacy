@@ -28,8 +28,11 @@ public:
 
 private:
   Surface background() const override;
+  void load_files();
+  void select_first_readable();
   void click_file(const std::string& filename);
   void import_marked();
+  void delete_marked();
 
   core::PlayerId player_;
   std::vector<fileutils::FileEntry> files_;

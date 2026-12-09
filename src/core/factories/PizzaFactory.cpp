@@ -77,9 +77,6 @@ PcFile read_pc_file(std::span<const uint8_t> bytes,
   const std::size_t name_offset = pc_name + shift;
   const std::size_t stats_offset = pc_stats + shift;
 
-  // Skip to offset 0x20 (32 bytes) to read the recipe name
-  r.seek(name_offset);
-
   std::string pizza_name_str;
   if (!is_prez && reference) {
     // Non-PREZ reference files: use the reference name
@@ -88,22 +85,12 @@ PcFile read_pc_file(std::span<const uint8_t> bytes,
   else {
     // PREZ (user-saved) or not a reference: read name from file
     constexpr std::size_t max_name_bytes = 64;
-
-    std::size_t read_count = 0;
-    while (read_count < max_name_bytes && r.has_more()) {
-      char ch = static_cast<char>(r.get());
-      ++read_count;
-      if (ch == '\0') {
-        break; // stop at terminator (cursor now at next field)
-      }
-      pizza_name_str.push_back(ch);
-    }
+    pizza_name_str = text::read_name(bytes, name_offset, max_name_bytes);
 
     // Trim trailing spaces (0x20) that are used as padding in some records.
     while (!pizza_name_str.empty() && pizza_name_str.back() == ' ') {
       pizza_name_str.pop_back();
     }
-    pizza_name_str = text::convert_platform_text(pizza_name_str);
   }
 
   // Read stats from disk at the stats offset
@@ -226,15 +213,10 @@ PizzaFactory::read_summary(std::span<const uint8_t> bytes) {
 
   RecipeSummary summary;
   constexpr std::size_t max_name_bytes = 64;
-  for (std::size_t i = name_offset;
-       i < name_offset + max_name_bytes && i < bytes.size() && bytes[i] != 0;
-       ++i) {
-    summary.name.push_back(static_cast<char>(bytes[i]));
-  }
+  summary.name = text::read_name(bytes, name_offset, max_name_bytes);
   while (!summary.name.empty() && summary.name.back() == ' ') {
     summary.name.pop_back();
   }
-  summary.name = text::convert_platform_text(summary.name);
   if (summary.name.empty()) {
     return std::nullopt;
   }
@@ -347,16 +329,8 @@ std::unique_ptr<core::food::Pizza> PizzaFactory::create_pizza_from_gam_node(
     const core::food::CustomerTasteProfiles& taste_profiles) {
   fileutils::ByteReader r{node};
 
-  r.seek(layout::name);
-  std::string name;
   constexpr std::size_t max_name_bytes = 32;
-  for (std::size_t i = 0; i < max_name_bytes && r.has_more(); ++i) {
-    char ch = static_cast<char>(r.get());
-    if (ch == '\0') {
-      break;
-    }
-    name.push_back(ch);
-  }
+  const std::string name = text::read_name(node, layout::name, max_name_bytes);
 
   const int uid = gam_node_recipe_uid(node);
 

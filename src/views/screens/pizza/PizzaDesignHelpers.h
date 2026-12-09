@@ -53,8 +53,7 @@ find_row_by_key(const std::vector<RecipeListRow>& rows, const RecipeKey& key) {
         *r.recipe_id == std::get<core::RecipeId>(key)) {
       return &r;
     }
-    if (std::holds_alternative<core::food::StandardPizza>(key) &&
-        r.reference &&
+    if (std::holds_alternative<core::food::StandardPizza>(key) && r.reference &&
         *r.reference == std::get<core::food::StandardPizza>(key)) {
       return &r;
     }

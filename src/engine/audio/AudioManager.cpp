@@ -132,13 +132,11 @@ void AudioManager::load_m_container(const std::string& m_file_path) {
       sounds_.push_back(std::move(sound));
 
       // Skip the static noise at the start of the chopper sound.
-      // We set start_offset instead of erasing so play_sound() resets to
-      // the right position without shifting the entire sample buffer.
       if (next_sound_slot_ == static_cast<size_t>(SoundId::CHOPPER)) {
         constexpr size_t skip_samples = 500;
         auto& chopper = *sounds_.back();
         if (chopper.samples.size() > skip_samples) {
-          chopper.start_offset = skip_samples;
+          chopper.restart_position = skip_samples;
           chopper.playback_position = skip_samples;
         }
       }
@@ -165,7 +163,7 @@ void AudioManager::play_sound(SoundId id, LoopMode loop) {
   }
 
   std::lock_guard<std::mutex> lock(sound_mutex_);
-  sounds_[slot]->playback_position = sounds_[slot]->start_offset;
+  sounds_[slot]->playback_position = sounds_[slot]->restart_position;
   sounds_[slot]->playing = true;
   sounds_[slot]->loop = (loop == LoopMode::Loop);
 }
@@ -325,10 +323,7 @@ void AudioManager::fill_audio_buffer(int16_t* buffer, int sample_count) {
     mix_buffer_[i] += (buffer[i] / 32768.0f) * music_volume_;
   }
 
-  mix_sounds(buffer, sample_count);
-  for (int i = 0; i < n; ++i) {
-    mix_buffer_[i] += (buffer[i] / 32768.0f) * sound_volume_;
-  }
+  mix_sounds(sample_count);
 
   // Apply master volume and clamp to prevent overflow
   for (int i = 0; i < n; ++i) {
@@ -386,13 +381,9 @@ void AudioManager::mix_music(int16_t* buffer, int sample_count) {
     }
   }
 
-  // Boost raw OPL output to get the audio louder (too soft otherwise)
-  if (music_gain_ != 1.0f) {
-    for (int i = 0; i < generated; ++i) {
-      float boosted = buffer[i] * music_gain_;
-      buffer[i] =
-          static_cast<int16_t>(std::clamp(boosted, -32768.0f, 32767.0f));
-    }
+  for (int i = 0; i < generated; ++i) {
+    float boosted = buffer[i] * opl_output_gain;
+    buffer[i] = static_cast<int16_t>(std::clamp(boosted, -32768.0f, 32767.0f));
   }
 
   // Zero out any samples not written by the emulator
@@ -406,14 +397,9 @@ void AudioManager::mix_music(int16_t* buffer, int sample_count) {
 #endif
 }
 
-void AudioManager::mix_sounds(int16_t* buffer, int sample_count) {
+void AudioManager::mix_sounds(int sample_count) {
   std::lock_guard<std::mutex> lock(sound_mutex_);
 
-  // Clear buffer first
-  std::memset(buffer, 0,
-              static_cast<size_t>(sample_count * CHANNELS * sizeof(int16_t)));
-
-  // Mix all active sounds
   for (auto& sound_ptr : sounds_) {
     if (!sound_ptr || !sound_ptr->playing) {
       continue;
@@ -438,9 +424,9 @@ void AudioManager::mix_sounds(int16_t* buffer, int sample_count) {
     // Copy what we can
     size_t to_copy = std::min(samples_to_copy, remaining);
     for (size_t i = 0; i < to_copy; ++i) {
-      // Simple additive mixing (will be handled by float mixing buffer in
-      // fill_audio_buffer)
-      buffer[i] = sound.samples[sound.playback_position + i];
+      mix_buffer_[i] +=
+          (sound.samples[sound.playback_position + i] / 32768.0f) *
+          sound_volume_;
     }
 
     sound.playback_position += to_copy;

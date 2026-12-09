@@ -72,7 +72,9 @@ gfx::Surface StatBar::create_stat_bar(const std::string_view& label,
   // remove some artifact pixels by turning them transparent
   uint8_t c1 = final_surf.get({0, 0});
   uint8_t c2 = final_surf.get({2, 2});
-  final_surf.replace_colors({c1, c2}, gfx::TRANSPARENT);
+  if (c1 != gfx::TRANSPARENT) {
+    final_surf.replace_colors({c1, c2}, gfx::TRANSPARENT);
+  }
 
   return final_surf;
 }

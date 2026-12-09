@@ -852,7 +852,7 @@ void Player::process_contracts(GameState& game_state) {
 
     // Find the restaurant for the name prefix in messages
     Restaurant* restaurant = nullptr;
-    for (auto* r : game_state.restaurants_for(id_)) {
+    for (auto* r : game_state.restaurants_in_all_cities(id_)) {
       if (r->id() == c.restaurant_id) {
         restaurant = r;
         break;

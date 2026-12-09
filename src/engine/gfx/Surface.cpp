@@ -242,11 +242,6 @@ uint8_t Surface::get(ViewPoint p) const {
 void Surface::replace_colors(std::initializer_list<uint8_t> keys,
                              uint8_t replacement,
                              std::optional<ViewRect> region) noexcept {
-  // Let's agree you don't ask to replace the existing color, but only
-  // if it's the first color.
-  if (*keys.begin() == replacement) {
-    return;
-  }
   std::array<uint8_t, 256> map;
   std::iota(map.begin(), map.end(), 0);
   for (uint8_t k : keys) {

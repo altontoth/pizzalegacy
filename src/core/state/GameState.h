@@ -249,7 +249,7 @@ public:
   // Restaurant management
   void active_restaurant(core::RestaurantId r_id);
   Restaurant* active_restaurant() const;
-  std::vector<Restaurant*> restaurants_for(core::PlayerId pid) const;
+  std::vector<Restaurant*> restaurants_in_all_cities(core::PlayerId pid) const;
   int restaurant_count_for_player_in_city(core::PlayerId pid,
                                           core::CityId city) const;
   Restaurant* restaurant(core::RestaurantId r_id) const;

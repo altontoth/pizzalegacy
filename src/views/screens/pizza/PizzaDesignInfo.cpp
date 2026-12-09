@@ -214,11 +214,7 @@ void PizzaDesign::draw_pizza_info(const RenderContext& ctx) const {
   if (recipe_id) {
     auto* player = competing_player();
 
-    for (auto* rest : state_.restaurants_for(player->id())) {
-      if (rest->property().city().id() != city->id()) {
-        continue;
-      }
-
+    for (auto* rest : state_.restaurants_in_city(player->id(), city->id())) {
       if (const auto* menu_entry = rest->menu().find(*recipe_id)) {
         restaurants_with_pizza++;
         all_price = all_price + menu_entry->price;

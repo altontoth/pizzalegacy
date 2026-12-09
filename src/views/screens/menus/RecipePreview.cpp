@@ -31,6 +31,11 @@ void RecipePreview::show_file(const std::filesystem::path& path) {
   mark_dirty();
 }
 
+void RecipePreview::clear() {
+  pizza_ = nullptr;
+  mark_dirty();
+}
+
 void RecipePreview::render(const RenderContext& ctx) {
   if (!pizza_) {
     return;

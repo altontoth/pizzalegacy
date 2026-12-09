@@ -12,7 +12,6 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
-#include <numeric>
 
 #include "core/common/Ids.h"
 #include "core/debug/DebugCommands.h"
@@ -33,6 +32,7 @@
 #include "engine/Random.h"
 #include "engine/RenderContext.h"
 #include "engine/Renderer.h"
+#include "engine/SDLSession.h"
 #include "engine/SDL_include.h"
 #include "engine/Screenshot.h"
 #include "engine/Version.h"
@@ -109,8 +109,8 @@ struct Overlays {
 
 } // end namespace
 
-Game::Game(LaunchOptions opts)
-    : crt_mode_override_(opts.crt_mode),
+Game::Game(SDLSession& sdl_session, LaunchOptions opts)
+    : sdl_session_(sdl_session), crt_mode_override_(opts.crt_mode),
       surface_(gfx::Surface(DisplayConstants::SCREEN_WIDTH,
                             DisplayConstants::SCREEN_HEIGHT)),
       filename_(opts.viewer_target.value_or("")),
@@ -526,7 +526,7 @@ int Game::run() {
         // transition can be coming even though the UI stack has not changed
         // yet.
         loop_state.fade_on_next_transition =
-            state.ui().ui_changed() || pending_fade->has_midpoint();
+            state.ui().consume_ui_change() || pending_fade->has_midpoint();
         pending_fade->clear_request();
         renderer.start_fade_out(pending_fade->duration_frames());
       }
@@ -536,9 +536,10 @@ int Game::run() {
 
       // Don't transition while a popup is active; the popup must be
       // dismissed first so it shows on the current view, not the new one.
-      // view_frozen() before ui_changed() so short-circuit preserves the flag.
-      const bool normal_ui_transition =
-          !renderer.is_fading() && !view_frozen() && state.ui().ui_changed();
+      bool normal_ui_transition = false;
+      if (!renderer.is_fading() && !view_frozen()) {
+        normal_ui_transition = state.ui().consume_ui_change();
+      }
 
       if (fade_out_finished_and_pending || normal_ui_transition) {
         interaction_manager_->clear();
@@ -668,37 +669,6 @@ int Game::run_exec_script(DebugConsole& console, GameState& state) const {
   return failures == 0 ? 0 : 1;
 }
 
-ScreenPoint Game::global_cursor_pos_clamped() const {
-  // Source of truth for the software cursor position. We deliberately ignore
-  // the motion event's own position: on macOS/SDL3 a motion event during a
-  // window-boundary crossing sometimes has a garbage absolute position that
-  // teleports the cursor into the middle of the screen.
-  // SDL_GetGlobalMouseState is correct, so we map it through SDL's renderer
-  // transform and clamp it to the logical render area.
-  float global_x = 0.0f;
-  float global_y = 0.0f;
-  SDL_GetGlobalMouseState(&global_x, &global_y);
-
-  int win_x = 0;
-  int win_y = 0;
-  SDL_GetWindowPosition(sdl_.window.get(), &win_x, &win_y);
-
-  float render_x = 0.0f;
-  float render_y = 0.0f;
-  SDL_RenderCoordinatesFromWindow(
-      sdl_.renderer.get(), global_x - static_cast<float>(win_x),
-      global_y - static_cast<float>(win_y), &render_x, &render_y);
-
-  return ScreenPoint{
-      std::clamp(static_cast<int>(render_x), 0,
-                 DisplayConstants::SCREEN_WIDTH - 1),
-      std::clamp(static_cast<int>(render_y), 0, display_height_ - 1)};
-}
-
-// Enables the workaround for the macOS window-boundary cursor bug described
-// in global_cursor_pos_clamped(). Currently disabled everywhere.
-constexpr bool USE_GLOBAL_CURSOR_POS = false;
-
 void Game::handle_events(LoopState& loop_state) {
   SDL_Event event;
   while (SDL_PollEvent(&event)) {
@@ -712,10 +682,11 @@ void Game::handle_events(LoopState& loop_state) {
       if (cursor_manager_->relative_mouse_mode()) {
         pointer_->on_relative_motion(event.motion);
       }
-      else if constexpr (USE_GLOBAL_CURSOR_POS) {
-        pointer_->position(global_cursor_pos_clamped());
-      }
       else {
+        cursor_manager_->pointer_over_bars(
+            event.motion.x < 0 || event.motion.y < 0 ||
+            event.motion.x >= DisplayConstants::SCREEN_WIDTH ||
+            event.motion.y >= static_cast<float>(display_height_));
         pointer_->on_motion(event.motion);
       }
     }
@@ -769,14 +740,6 @@ void Game::handle_resize_event(const SDL_Event& event, LoopState& loop_state) {
   int new_width = event.window.data1;
   int new_height = event.window.data2;
 
-  // In fullscreen, aspect ratio enforcement is not needed due to letterboxing.
-  if (!loop_state.game_state.options().fullscreen) {
-    if (!enforce_aspect_ratio(sdl_.window.get(), new_width, new_height)) {
-      // Skip further handling as a new SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED will
-      // be triggered
-      return;
-    }
-  }
   loop_state.game_state.window_size(new_width, new_height);
   loop_state.context.cursor->update_scaled_cursor(new_width, new_height);
 
@@ -979,64 +942,6 @@ void Game::apply_fullscreen(bool enabled) {
   if (!SDL_SetWindowFullscreen(sdl_.window.get(), enabled)) {
     Logger::warn("Failed to set fullscreen {}: {}", enabled, SDL_GetError());
   }
-}
-
-// Returns true if the window size was let through without issue,
-// and false when there will be another resize event coming
-bool Game::enforce_aspect_ratio(SDL_Window* window, int new_width,
-                                int new_height) {
-  // Calculate the target aspect ratio in reduced form
-  const int gcd = std::gcd(DisplayConstants::SCREEN_WIDTH, display_height_);
-  const int target_width_ratio = DisplayConstants::SCREEN_WIDTH / gcd;
-  const int target_height_ratio = display_height_ / gcd;
-  // Logger::debug("TWR: {}, THR: {}", target_width_ratio, target_height_ratio);
-
-  // Calculate the current aspect ratio
-  int corrected_width = new_width;
-  int corrected_height = new_height;
-
-  // Determine which dimension needs correction
-  if (new_width * target_height_ratio > new_height * target_width_ratio) {
-    Logger::debug("{} * {} ({}) >  {} * {} ({})", new_width,
-                  target_height_ratio, new_width * target_height_ratio,
-                  new_height, target_width_ratio,
-                  new_height * target_width_ratio);
-    // Too wide: adjust the width
-    corrected_width = new_height * target_width_ratio / target_height_ratio;
-    Logger::debug("Adjusting width from {} to {}", new_width, corrected_width);
-  }
-  else if (new_width * target_height_ratio < new_height * target_width_ratio) {
-    Logger::debug("{} * {} ({}) <  {} * {} ({})", new_width,
-                  target_height_ratio, new_width * target_height_ratio,
-                  new_height, target_width_ratio,
-                  new_height * target_width_ratio);
-    // Too tall: adjust the height
-    corrected_height = new_width * target_height_ratio / target_width_ratio;
-    Logger::debug("Adjusting height from {} to {}", new_height,
-                  corrected_height);
-  }
-
-  // Only set the window size if it needs to be corrected
-  if (corrected_width != new_width || corrected_height != new_height) {
-    if (!window_resizing_in_progress_) {
-      window_resizing_in_progress_ = true;
-    }
-    else {
-      // If we've just sent a window resize event but still aren't quite there
-      // we're just going to pretend it's fine now, since we don't want to keep
-      // trying to resize by a few pixels (that doesn't happen luckily, but it
-      // also means I can't use the return value of this function to determine
-      // if I can expect another resize event or not. So, just return true if
-      // we've just sent a previous request.
-      window_resizing_in_progress_ = false;
-      return true;
-    }
-    Logger::debug("Correcting size!");
-    SDL_SetWindowSize(window, corrected_width, corrected_height);
-    return false;
-  }
-  window_resizing_in_progress_ = false;
-  return true;
 }
 
 int Game::get_display_height(bool crt_mode) {

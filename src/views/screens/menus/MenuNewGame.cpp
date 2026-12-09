@@ -24,47 +24,59 @@ MenuNewGame::MenuNewGame(GameContext& context, GameState& state)
     : Menu(context, state, ViewPoint{DIFF_INIT_POS_X, DIFF_INIT_POS_Y}, 0) {
 
   constexpr int space_between_lines = 14;
+  constexpr int list_height = 200;
+  constexpr int help_x = 100;
+  help_text_x(help_x);
 
   add_menu_item(std::make_unique<TextMenuItem>(
-      context, "Freemode",
-      [&state] {
-        Logger::debug("Set game mode to Freemode");
-        state.begin_initialization();
-        state.initializer().mode = GameMode::FREEMODE;
-        state.ui().push<ScreenTag>(ScreenTag::Kind::DifficultySelection);
-      },
-      face, style, sel_style, item_align));
+                    context, "Freemode",
+                    [&state] {
+                      Logger::debug("Set game mode to Freemode");
+                      state.begin_initialization();
+                      state.initializer().mode = GameMode::FREEMODE;
+                      state.ui().push<ScreenTag>(
+                          ScreenTag::Kind::DifficultySelection);
+                    },
+                    face, style, sel_style, item_align))
+      .help_text("Start from nothing and work your way to winning the game.");
   add_menu_item(std::make_unique<SpacerMenuItem>(context, space_between_lines));
 
   add_menu_item(std::make_unique<TextMenuItem>(
-      context, "Mission Mode",
-      [&state] {
-        Logger::debug("Set game mode to Mission Mode");
-        state.begin_initialization();
-        state.initializer().mode = GameMode::MISSION_MODE;
-        state.ui().push<ScreenTag>(ScreenTag::Kind::MissionSelect);
-      },
-      face, style, sel_style, item_align));
+                    context, "Mission Mode",
+                    [&state] {
+                      Logger::debug("Set game mode to Mission Mode");
+                      state.begin_initialization();
+                      state.initializer().mode = GameMode::MISSION_MODE;
+                      state.ui().push<ScreenTag>(
+                          ScreenTag::Kind::MissionSelect);
+                    },
+                    face, style, sel_style, item_align))
+      .help_text("Start from nothing and try to match a previous game.");
   add_menu_item(std::make_unique<SpacerMenuItem>(context, space_between_lines));
 
   add_menu_item(std::make_unique<TextMenuItem>(
-      context, "Quickstart",
-      [&state] {
-        Logger::debug("Set game mode to Quickstart");
-        state.begin_initialization();
-        state.initializer().mode = GameMode::QUICKSTART;
-        state.ui().push<ScreenTag>(ScreenTag::Kind::MenuQuickstart);
-      },
-      face, style, sel_style, item_align));
+                    context, "Quickstart",
+                    [&state] {
+                      Logger::debug("Set game mode to Quickstart");
+                      state.begin_initialization();
+                      state.initializer().mode = GameMode::QUICKSTART;
+                      state.ui().push<ScreenTag>(
+                          ScreenTag::Kind::MenuQuickstart);
+                    },
+                    face, style, sel_style, item_align))
+      .help_text("Start with a restaurant and some basic recipes.");
   add_menu_item(std::make_unique<SpacerMenuItem>(context, space_between_lines));
 
   add_menu_item(std::make_unique<TextMenuItem>(
-      context, "Tutorial",
-      [this] {
-        Logger::debug("Starting the tutorial");
-        core::tutorial::start_tutorial_game(state_, context_);
-      },
-      face, style, sel_style, item_align));
+                    context, "Tutorial",
+                    [this] {
+                      Logger::debug("Starting the tutorial");
+                      core::tutorial::start_tutorial_game(state_, context_);
+                    },
+                    face, style, sel_style, item_align))
+      .help_text("Step by step toward opening your first restaurant.");
+
+  end_scrolling_items(list_height);
 
   add_menu_item(std::make_unique<PositionMarkerMenuItem>(context, 270, 244));
   add_menu_item(std::make_unique<TextMenuItem>(

@@ -229,10 +229,8 @@ void CursorManager::software_mode(bool enable) {
   software_mode_ = enable;
 
   if (enable) {
-    // Our own renderer takes over, drop any installed SDL cursor
-    // and hide the OS pointer.
     hw_free_cursor();
-    SDL_HideCursor();
+    sync_software_pointer();
   }
   else {
     // Go back to the hardware cursor and rebuild whatever cursor should
@@ -241,8 +239,28 @@ void CursorManager::software_mode(bool enable) {
   }
 }
 
+void CursorManager::sync_software_pointer() {
+  if (pointer_over_bars_) {
+    SDL_SetCursor(SDL_GetDefaultCursor());
+    SDL_ShowCursor();
+  }
+  else {
+    SDL_HideCursor();
+  }
+}
+
+void CursorManager::pointer_over_bars(bool over) {
+  if (pointer_over_bars_ == over) {
+    return;
+  }
+  pointer_over_bars_ = over;
+  if (software_mode_) {
+    sync_software_pointer();
+  }
+}
+
 const gfx::Surface* CursorManager::software_cursor_sprite() const {
-  if (!software_mode_ || cursor_hidden_) {
+  if (!software_mode_ || cursor_hidden_ || pointer_over_bars_) {
     return nullptr;
   }
   if (relative_mouse_mode_) {

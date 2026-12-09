@@ -246,7 +246,7 @@ void run_daily_evaluation(Player& player, GameState& game_state) {
 
   // A closure ends the restaurant partway through the walk.
   std::vector<core::RestaurantId> ids;
-  for (const auto* rest : game_state.restaurants_for(player.id())) {
+  for (const auto* rest : game_state.restaurants_in_all_cities(player.id())) {
     if (rest) {
       ids.push_back(rest->id());
     }
