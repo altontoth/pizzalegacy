@@ -1734,7 +1734,7 @@ Surface StaffView::make_card(core::character::JobRole role, std::size_t idx) {
 }
 
 void StaffView::navigate_to_restaurant(core::RestaurantId new_id) {
-  state_.active_restaurant(new_id);
+  switch_active_restaurant(state_, restaurant_id_, new_id);
   state_.ui().replace_top<StaffViewState>();
 }
 

@@ -40,9 +40,10 @@ std::vector<Step> opening_steps() {
       },
       Step{
           .name = "the_end",
-          .text = "Your restaurant is open, and the game is yours from "
-                  "here. Things to try next: buy a new floor under "
-                  "Furnishing, add more pizzas to the menu, and keep an eye "
+          .text = "Your restaurant is open, but with a single pizza on the "
+                  "menu you won't get many customers. Add a few more "
+                  "standard pizzas, and try a creation of your own as well. "
+                  "Also buy a new floor under Furnishing, and keep an eye "
                   "on Capacity so you know what is lacking.",
           .click_filter = ClickFilter::target_only(),
       },

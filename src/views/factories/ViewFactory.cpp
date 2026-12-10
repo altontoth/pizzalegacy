@@ -458,7 +458,7 @@ ViewFactory::Result ViewFactory::create(GameContext& context, GameState& gs) {
                                                  oms.focus_advanced_toggle);
           },
           [&](const RestaurantMenuState& rms) {
-            view = std::make_unique<RestaurantMenu>(context, gs, rms.id);
+            view = std::make_unique<RestaurantMenu>(context, gs, rms);
           },
           [&](const RestaurantStatsState& rss) {
             std::optional<RestaurantStatsScreen> screen = std::nullopt;

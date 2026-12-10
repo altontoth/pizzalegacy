@@ -27,11 +27,16 @@
 #include "views/ui/popups/AlertPopup.h"
 
 RestaurantMenu::RestaurantMenu(GameContext& context, GameState& state,
-                               core::RestaurantId id)
-    : MainPanelView(context, state), id_(id),
-      restaurant_(state.restaurant(id)) {
-  input_ = context.input->register_listener(*this);
+                               const RestaurantMenuState& menu_state)
+    : RestaurantSubView(context, state, menu_state.id),
+      restaurant_(state.restaurant(menu_state.id)),
+      current_screen_(menu_state.screen) {
   set_up_buttons();
+}
+
+void RestaurantMenu::navigate_to_restaurant(core::RestaurantId new_id) {
+  switch_active_restaurant(state_, restaurant_id_, new_id);
+  state_.ui().replace_top<RestaurantMenuState>(new_id, current_screen_);
 }
 
 void RestaurantMenu::tick() {}
@@ -40,60 +45,61 @@ void RestaurantMenu::set_up_buttons() {
   // Menu view button (next to page up)
   input_panel_->add_button(Icon::MENU, ButtonType::Horizontal,
                            ButtonPosition::TopCenter, "Menu", [this] {
-                             current_state_ = MenuViewState::MENU;
+                             current_screen_ = RestaurantMenuScreen::MENU;
                              current_page_ = 0;
                              selected_row_.reset();
                              mark_dirty();
                            });
 
-  input_panel_->add_button(Icon::ARROW_UP, ButtonType::Square,
-                           ButtonPosition::TopLeft, "Turn page", [this] {
-                             if (current_state_ != MenuViewState::MENU &&
-                                 current_state_ != MenuViewState::SALES) {
-                               return;
-                             }
-                             const int page_size = 14;
-                             const int item_count = static_cast<int>(
-                                 restaurant_->menu().entries().size());
-                             const int page_count =
-                                 (item_count + page_size - 1) / page_size;
+  input_panel_->add_button(
+      Icon::ARROW_UP, ButtonType::Square, ButtonPosition::TopLeft, "Turn page",
+      [this] {
+        if (current_screen_ != RestaurantMenuScreen::MENU &&
+            current_screen_ != RestaurantMenuScreen::SALES) {
+          return;
+        }
+        const int page_size = 14;
+        const int item_count =
+            static_cast<int>(restaurant_->menu().entries().size());
+        const int page_count = (item_count + page_size - 1) / page_size;
 
-                             if (current_page_ < page_count - 1) {
-                               current_page_++;
-                               mark_dirty();
-                             }
-                           });
+        if (current_page_ < page_count - 1) {
+          current_page_++;
+          mark_dirty();
+        }
+      });
 
   // Sales view button (next to page down)
   input_panel_->add_button(Icon::CALCULATOR, ButtonType::Square,
                            ButtonPosition::MiddleCenter, "Pizza Sales", [this] {
-                             current_state_ = MenuViewState::SALES;
+                             current_screen_ = RestaurantMenuScreen::SALES;
                              current_page_ = 0;
                              selected_row_.reset();
                              mark_dirty();
                            });
 
-  input_panel_->add_button(Icon::ARROW_DOWN, ButtonType::Square,
-                           ButtonPosition::MiddleLeft, "Turn page", [this] {
-                             if (current_state_ != MenuViewState::MENU &&
-                                 current_state_ != MenuViewState::SALES) {
-                               return;
-                             }
-                             if (current_page_ > 0) {
-                               current_page_--;
-                               mark_dirty();
-                             }
-                           });
+  input_panel_->add_button(
+      Icon::ARROW_DOWN, ButtonType::Square, ButtonPosition::MiddleLeft,
+      "Turn page", [this] {
+        if (current_screen_ != RestaurantMenuScreen::MENU &&
+            current_screen_ != RestaurantMenuScreen::SALES) {
+          return;
+        }
+        if (current_page_ > 0) {
+          current_page_--;
+          mark_dirty();
+        }
+      });
 
   // Customer ratings button (below sales button)
-  input_panel_->add_button(Icon::PODIUM, ButtonType::Square,
-                           ButtonPosition::MiddleRight, "Customer Ratings",
-                           [this] {
-                             current_state_ = MenuViewState::CUSTOMER_RATINGS;
-                             current_page_ = 0;
-                             selected_row_.reset();
-                             mark_dirty();
-                           });
+  input_panel_->add_button(
+      Icon::PODIUM, ButtonType::Square, ButtonPosition::MiddleRight,
+      "Customer Ratings", [this] {
+        current_screen_ = RestaurantMenuScreen::CUSTOMER_RATINGS;
+        current_page_ = 0;
+        selected_row_.reset();
+        mark_dirty();
+      });
 
   // Back button
   input_panel_->add_button(Icon::ARROW_BACK, ButtonType::Square,
@@ -128,14 +134,14 @@ void RestaurantMenu::render(const RenderContext& ctx) {
   interactions_.begin_frame();
 
   // Dispatch to appropriate view based on current state
-  switch (current_state_) {
-  case MenuViewState::MENU:
+  switch (current_screen_) {
+  case RestaurantMenuScreen::MENU:
     render_menu_view(ctx);
     break;
-  case MenuViewState::SALES:
+  case RestaurantMenuScreen::SALES:
     render_sales_view(ctx);
     break;
-  case MenuViewState::CUSTOMER_RATINGS:
+  case RestaurantMenuScreen::CUSTOMER_RATINGS:
     render_customer_ratings_view(ctx);
     break;
   }
@@ -416,7 +422,10 @@ bool RestaurantMenu::on_text(const input::TextEvent& ev) {
 }
 
 bool RestaurantMenu::on_action(const input::ActionEvent& ev) {
-  if (!editable_price_row_ || !ev.state.pressed) {
+  if (!editable_price_row_) {
+    return RestaurantSubView::on_action(ev);
+  }
+  if (!ev.state.pressed) {
     return false;
   }
   switch (ev.action) {

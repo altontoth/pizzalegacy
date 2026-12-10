@@ -305,6 +305,6 @@ void Contracts::set_up_input_panel() {
 }
 
 void Contracts::navigate_to_restaurant(core::RestaurantId new_id) {
-  state_.active_restaurant(new_id);
+  switch_active_restaurant(state_, restaurant_id_, new_id);
   state_.ui().replace_top<ContractsViewState>();
 }

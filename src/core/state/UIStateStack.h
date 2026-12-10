@@ -10,6 +10,7 @@
 #include <utility>
 #include <variant>
 #include <vector>
+#include "core/common/Ids.h"
 #include "core/state/UIState.h"
 
 class UIStateStack {
@@ -52,6 +53,31 @@ public:
       stack_.back().template emplace<S>(std::forward<Args>(args)...);
     }
     changed_ = true;
+  }
+
+  void retarget_restaurant(core::RestaurantId from, core::RestaurantId to) {
+    for (auto& entry : stack_) {
+      if (auto* view = std::get_if<RestaurantViewState>(&entry);
+          view && view->id == from) {
+        view->id = to;
+      }
+      else if (auto* stats = std::get_if<RestaurantStatsState>(&entry);
+               stats && stats->id == from) {
+        stats->id = to;
+      }
+    }
+  }
+
+  // Returns (and clears) whether a restaurant view is waiting to reopen `id`.
+  [[nodiscard]] bool take_pending_reopen(core::RestaurantId id) {
+    bool pending = false;
+    for (auto& entry : stack_) {
+      if (auto* view = std::get_if<RestaurantViewState>(&entry);
+          view && view->id == id) {
+        pending |= std::exchange(view->reopen_restaurant, false);
+      }
+    }
+    return pending;
   }
 
   // variant access helpers

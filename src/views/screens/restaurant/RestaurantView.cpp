@@ -39,8 +39,8 @@
 #include "engine/ui/ICursorManager.h"
 #include "engine/ui/InteractionEvent.h"
 #include "views/base/BobRenderer.h"
+#include "views/base/RestaurantSubView.h"
 #include "views/base/ViewDefs.h"
-#include "views/screens/city_view/ZoomConfig.h"
 #include "views/screens/restaurant/GuestPicker.h"
 #include "views/screens/restaurant/RestaurantStats.h"
 #include "views/screens/restaurant/WalkNavigation.h"
@@ -107,7 +107,7 @@ RestaurantView::RestaurantView(GameContext& context, GameState& state,
     }
   }
 
-  if (r_state.reopen_restaurant) {
+  if (state_.ui().take_pending_reopen(r_state.id)) {
     restaurant_->reopen_after_placement();
   }
 
@@ -243,14 +243,7 @@ bool RestaurantView::on_action(const input::ActionEvent& ev) {
   }
 
   auto push_view = [&](core::RestaurantId rid) {
-    // Update the stored city view scroll to center on the new restaurant
-    auto* rest = state_.restaurant(rid);
-    if (rest) {
-      auto cvs = state_.city_view_view_state();
-      center_city_view_on_index(cvs, rest->property().index());
-      state_.city_view_view_state(cvs);
-    }
-
+    switch_active_restaurant(state_, current_id, rid);
     state_.ui().replace_top<RestaurantViewState>(RestaurantViewState{
         .id = rid,
         .mode = view_mode_,

@@ -6,10 +6,33 @@
 
 #include "views/base/RestaurantSubView.h"
 
+#include <cassert>
+
+#include "core/city/City.h"
+#include "core/city/Property.h"
 #include "core/restaurant/Restaurant.h"
 #include "core/state/GameState.h"
 #include "engine/input/InputManager.h"
+#include "views/screens/city_view/ZoomConfig.h"
 #include "views/ui/status/StatusController.h"
+
+void switch_active_restaurant(GameState& state, core::RestaurantId from,
+                              core::RestaurantId to) {
+  if (state.ui().take_pending_reopen(from)) {
+    state.restaurant(from)->reopen_after_placement();
+  }
+  state.ui().retarget_restaurant(from, to);
+  state.active_restaurant(to);
+
+  const auto* rest = state.restaurant(to);
+  assert(rest);
+  const int index = rest->property().index();
+  auto city_view = state.city_view_view_state();
+  center_city_view_on_index(city_view, index);
+  state.city_view_view_state(city_view);
+  state.last_clicked_property_index(index);
+  state.active_district_index(rest->property().city().district_by_index(index));
+}
 
 RestaurantSubView::RestaurantSubView(GameContext& context, GameState& state,
                                      core::RestaurantId restaurant_id)

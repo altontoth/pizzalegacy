@@ -46,12 +46,12 @@ std::vector<Step> capacity_steps() {
       },
       Step{
           .name = "capacity",
-          .text = "Each bar is how many guests a part of your restaurant "
+          .text = "Each bar is how many guests that part of your restaurant "
                   "can handle in a day. From the top: your seats, your "
-                  "stock, your chefs, your ovens and your waiters. They are "
-                  "linked, so the shortest bar is the one that holds the "
-                  "others back. More chairs are no use without the oven and "
-                  "the staff to go with them.",
+                  "stock, your chefs, your ovens and your waiters. The "
+                  "shortest bar is the limiting factor for how many guests "
+                  "you can serve in total. More chairs are useless if you "
+                  "don't have the oven capacity to match.",
           .screen = on_screen<AnimatedStatsState>,
           .click_filter = ClickFilter::target_only(),
           .panel = PanelPlace::Bottom,

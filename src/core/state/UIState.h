@@ -85,8 +85,14 @@ struct OptionsMenuState {
   // Reopened by the advanced options checkbox, which keeps the focus.
   bool focus_advanced_toggle = false;
 };
+enum class RestaurantMenuScreen {
+  MENU,
+  SALES,
+  CUSTOMER_RATINGS,
+};
 struct RestaurantMenuState {
   core::RestaurantId id;
+  RestaurantMenuScreen screen = RestaurantMenuScreen::MENU;
 };
 struct GlobalStatsState {
   std::optional<int> screen_index = std::nullopt; // GlobalStatsScreen index
