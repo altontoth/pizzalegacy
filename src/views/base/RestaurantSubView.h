@@ -11,6 +11,9 @@
 #include "engine/input/ListenerToken.h"
 #include "views/base/MainPanelView.h"
 
+void switch_active_restaurant(GameState& state, core::RestaurantId from,
+                              core::RestaurantId to);
+
 // Base for restaurant sub-screens (stats, staff, stock, purchasing, etc.) so
 // that we get the next/previous restaurant for free.
 class RestaurantSubView : public MainPanelView, public input::InputListener {

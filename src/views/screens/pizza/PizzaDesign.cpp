@@ -22,6 +22,7 @@
 #include "engine/input/InputManager.h"
 #include "engine/ui/ICursorManager.h"
 #include "resources/BobSizeFn.h"
+#include "views/base/RestaurantSubView.h"
 #include "views/base/ViewDefs.h"
 #include "views/screens/pizza/PizzaDesignHelpers.h"
 #include "views/screens/restaurant/RecipeListRow.h"
@@ -220,7 +221,7 @@ bool PizzaDesign::on_action(const input::ActionEvent& ev) {
                 ? state_.next_restaurant(player->id(), cur)
                 : state_.prev_restaurant(player->id(), cur);
         if (next && *next != cur) {
-          state_.active_restaurant(*next);
+          switch_active_restaurant(state_, cur, *next);
           if (!bake_) {
             status_.show_restaurant({.state = &state_,
                                      .rest = state_.active_restaurant(),

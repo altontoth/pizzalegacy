@@ -1086,7 +1086,7 @@ void AnimatedStats::reset_animation() {
 }
 
 void AnimatedStats::navigate_to_restaurant(core::RestaurantId new_id) {
-  state_.active_restaurant(new_id);
+  switch_active_restaurant(state_, restaurant_id_, new_id);
   state_.ui().replace_top<AnimatedStatsState>(new_id, current_screen_);
 }
 

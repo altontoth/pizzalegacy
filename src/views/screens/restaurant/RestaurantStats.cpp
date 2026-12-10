@@ -938,7 +938,7 @@ void RestaurantStats::render_sales_curve(const RenderContext& ctx) {
 }
 
 void RestaurantStats::navigate_to_restaurant(core::RestaurantId new_id) {
-  state_.active_restaurant(new_id);
+  switch_active_restaurant(state_, restaurant_id_, new_id);
   std::optional<int> screen_idx;
   if (current_screen_ != RestaurantStatsScreen::None) {
     screen_idx = static_cast<int>(current_screen_);
