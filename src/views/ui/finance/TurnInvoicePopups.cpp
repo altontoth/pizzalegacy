@@ -170,10 +170,6 @@ void push_weekly_restaurant_reports(GameContext& context, GameState& gs,
     show_weekly_city_invoice_popup(context, gs, previous_player_id, on_done);
   };
   for (auto* restaurant : std::ranges::reverse_view(restaurants)) {
-    if (!restaurant ||
-        restaurant->property().city().id() != gs.active_city()->id()) {
-      continue;
-    }
     auto rest_id = restaurant->id();
     if (interleave_electricity) {
       tail = [&context, &gs, rest_id, next = std::move(tail)]() mutable {

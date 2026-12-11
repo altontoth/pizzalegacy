@@ -198,12 +198,7 @@ void apply_weekly_settlement(GameState& gs, core::PlayerId player_id,
   if (!player) {
     return;
   }
-  const auto* active_city = gs.active_city();
   for (Restaurant* rest : restaurants) {
-    if (!rest || !active_city ||
-        rest->property().city().id() != active_city->id()) {
-      continue;
-    }
     gs.deduct_staff_wages_for_restaurant(rest->id());
     if (with_electricity) {
       apply_electricity_slot_invoice(gs, *player,
