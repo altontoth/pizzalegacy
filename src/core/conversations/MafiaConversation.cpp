@@ -188,7 +188,7 @@ void MafiaConversation::apply_npc_effects(GameState& state, MafiaMode mm) {
     if (!mission) {
       break;
     }
-    if (mission->mission_type == MafiaMissionType::Weapon) {
+    if (mission->mission_type == MafiaMissionType::Laundering) {
       player->mafia_state().active_mission = std::nullopt;
       game_over_pending_ = true;
     }
