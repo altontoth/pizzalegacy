@@ -1101,10 +1101,13 @@ void AnimatedStats::calculate_capacity_stats() {
 
   static constexpr int bar_max = 139;
   int divisor = 8;
-  // Widen the scale so demand still fits on its bar
-  if (state_.options().qol_improvements &&
-      analysis.demand > bar_max * divisor) {
-    divisor = (analysis.demand + bar_max - 1) / bar_max;
+  const int largest =
+      std::max({analysis.demand, analysis.seating_cap, analysis.stock_cap,
+                analysis.chef_cap, analysis.oven_cap, analysis.waiter_cap});
+  const bool widen_to_fit =
+      state_.options().qol_improvements && largest > bar_max * divisor;
+  if (widen_to_fit) {
+    divisor = ((largest - 1) / bar_max) + 1;
   }
 
   auto scale_to_bar = [divisor](int value) {
