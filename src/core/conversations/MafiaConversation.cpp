@@ -973,11 +973,8 @@ std::optional<MafiaMission> MafiaConversation::generate_mission(int rank) {
 
     // Paid at the going rate for the weapon asked for, in the city the job was
     // offered in. The per-unit price is truncated before the quantity applies.
-    auto weapon = static_cast<core::item::Item>(
-        static_cast<int>(core::item::Item::FlameThrower) +
-        (mission.item_index - static_cast<int>(MafiaLine::FLAME_THROWERS)));
     const Money unit_price =
-        (state_.weapon_market().purchase_price(city->id(), weapon) *
+        (state_.weapon_market().purchase_price(city->id(), mission.weapon()) *
          ((mission.risk_pct * 2) + (rand_max_n(80) + 80)) / 100)
             .truncated_to_dollars();
     mission.reward = unit_price * mission.quantity;

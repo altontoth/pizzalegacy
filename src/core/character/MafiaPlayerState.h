@@ -10,7 +10,9 @@
 #include <optional>
 #include <string>
 #include "core/common/Ids.h"
+#include "core/conversations/MafiaLine.h"
 #include "core/finance/Money.h"
+#include "core/item/Item.h"
 #include "core/time/GameDate.h"
 #include "core/time/GameTime.h"
 
@@ -75,6 +77,20 @@ struct MafiaMission {
 
   // Investment: profit displayed separately from reward
   Money profit{0};
+
+  core::item::Item weapon() const {
+    return core::item::attack_weapon_list.at(weapon_index());
+  }
+
+  bool has_valid_weapon_order() const {
+    const int count = static_cast<int>(core::item::attack_weapon_list.size());
+    return weapon_index() >= 0 && weapon_index() < count && quantity >= 0;
+  }
+
+private:
+  int weapon_index() const {
+    return item_index - static_cast<int>(MafiaLine::FLAME_THROWERS);
+  }
 };
 
 struct MafiaLoan {

@@ -476,6 +476,40 @@ Examples:
   };
 }
 
+static CommandDef make_mafia_dropoff() {
+  return CommandDef{
+      .name = "dropoff",
+      .description = "Hand over at the active mission's dropoff",
+      .help_text = R"(Usage: mafia dropoff
+
+Completes a package or weapon mission wherever and whenever, skipping the
+police bust. A weapon mission fails unless the player carries enough of the
+weapon.
+
+Example:
+  mafia dropoff
+)",
+      .handler = [](const CommandContext& ctx) -> CommandResult {
+        auto* player = ctx.state.active_player();
+        if (!player || !player->mafia_state().active_mission.has_value()) {
+          return CommandResult::error("Player has no active mafia mission");
+        }
+        const auto& mission = *player->mafia_state().active_mission;
+        if (mission.mission_type != MafiaMissionType::Package &&
+            mission.mission_type != MafiaMissionType::Weapon) {
+          return CommandResult::error("Mission has no dropoff");
+        }
+        if (mission.completed) {
+          return CommandResult::error("Mission is already completed");
+        }
+        if (!player->complete_mafia_dropoff(ctx.state.time().current_date())) {
+          return CommandResult::error("Player carries too few weapons");
+        }
+        return CommandResult::success().add_message("Mission completed");
+      },
+  };
+}
+
 CommandDef make_mafia_commands() {
   return CommandDef{
       .name = "mafia",
@@ -489,6 +523,7 @@ CommandDef make_mafia_commands() {
       .add_subcommand(make_mafia_set_bust())
       .add_subcommand(make_mafia_set_pickup())
       .add_subcommand(make_mafia_set_dropoff())
+      .add_subcommand(make_mafia_dropoff())
       .add_subcommand(make_mafia_set_deadline());
 }
 
