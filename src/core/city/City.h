@@ -90,6 +90,7 @@ public:
   int data_length() const;
   bool is_business_premise_by_index(int index) const;
   static bool is_business_premise_by_type(uint8_t type);
+  static bool is_depot_by_type(uint8_t type);
   static bool is_property_by_type(uint8_t type);
   MapTileType tile_category(int index) const;
   bool is_road_tile(int index) const;

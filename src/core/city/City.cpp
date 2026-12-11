@@ -115,11 +115,13 @@ void City::init_advertising_options() {
 }
 
 bool City::is_property_by_type(uint8_t type) {
-  if (is_business_premise_by_type(type) || type == 0x04) {
+  if (is_business_premise_by_type(type) || is_depot_by_type(type)) {
     return true;
   }
   return false;
 }
+
+bool City::is_depot_by_type(uint8_t type) { return type == 4; }
 
 bool City::is_business_premise_by_type(uint8_t type) {
   if (is_named_building(type)) {
@@ -238,7 +240,7 @@ std::optional<BuildingType> City::decode_special_building_type(uint8_t type) {
 }
 
 BuildingType City::building_type(uint8_t type) {
-  if (type == 0x04 || type == 0x05) {
+  if (is_depot_by_type(type)) {
     return BuildingType::DEPOT;
   }
   auto decoded = decode_special_building_type(type);
