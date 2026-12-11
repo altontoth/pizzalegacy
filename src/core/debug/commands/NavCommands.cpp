@@ -10,6 +10,7 @@
 #include "core/city/Property.h"
 #include "core/common/Ids.h"
 #include "core/debug/command/CommonArgs.h"
+#include "core/finance/Money.h"
 #include "core/food/IngredientCategoryType.h"
 #include "core/food/StandardPizza.h"
 #include "core/restaurant/Restaurant.h"
@@ -296,17 +297,21 @@ Examples:
   };
 }
 
-// Shared by the stock and depot screens: a category name, or none for the
-// screen that lists them all.
 static ArgSpec ingredient_category_arg() {
   return ArgSpec{
       .name = "category",
       .type = ArgType::String,
-      .optional = true,
+      .optional = false,
       .description = "vegetables, meat, fruit or cheese",
       .allowed_values =
           std::vector<std::string>{"vegetables", "meat", "fruit", "cheese"},
   };
+}
+
+static ArgSpec optional_ingredient_category_arg() {
+  ArgSpec arg = ingredient_category_arg();
+  arg.optional = true;
+  return arg;
 }
 
 static std::optional<IngredientCategory>
@@ -332,7 +337,7 @@ Examples:
   nav depot
   nav depot cheese
 )",
-      .args = {ingredient_category_arg()},
+      .args = {optional_ingredient_category_arg()},
       .handler = [](const CommandContext& ctx) -> CommandResult {
         ctx.state.bootstrap_minimal_playable_world(ctx.context);
         const std::string name = ctx.has_arg(0) ? ctx.string_arg(0) : "";
@@ -368,16 +373,7 @@ Examples:
 )",
       .args =
           {
-              ArgSpec{
-                  .name = "category",
-                  .type = ArgType::String,
-                  .optional = false,
-                  .default_provider = DefaultProvider::None,
-                  .description = "vegetables, meat, fruit or cheese",
-                  .allowed_values =
-                      std::vector<std::string>{"vegetables", "meat", "fruit",
-                                               "cheese"},
-              },
+              ingredient_category_arg(),
               ArgSpec{
                   .name = "supplier_id",
                   .type = ArgType::Int,
@@ -421,6 +417,46 @@ Examples:
         return CommandResult::success().add_message(
             compat::format("Navigated to the {}order screen (supplier {})",
                            depot ? "depot " : "", supplier_id));
+      },
+  };
+}
+
+static CommandDef make_nav_export() {
+  return CommandDef{
+      .name = "export",
+      .description = "Navigate to the central depot's export screen",
+      .help_text = R"(Usage: nav export <category> <city_id>
+
+Opens the screen that ships a category of stock from the active city's central
+depot to the one in another city.
+
+Examples:
+  nav export vegetables 0
+)",
+      .args =
+          {
+              ingredient_category_arg(),
+              ArgSpec{
+                  .name = "city_id",
+                  .type = ArgType::CityId,
+                  .optional = false,
+                  .description = "City to ship to",
+              },
+          },
+      .handler = [](const CommandContext& ctx) -> CommandResult {
+        ctx.state.bootstrap_minimal_playable_world(ctx.context);
+        auto category = parse_ingredient_category(ctx.string_arg(0));
+        if (!category) {
+          return CommandResult::error(compat::format(
+              "No such ingredient category: {}", ctx.string_arg(0)));
+        }
+        const auto target = ctx.city_id(1);
+        ctx.state.ui().push<DepotExportState>(
+            DepotExportState{.category = *category,
+                             .target_city_id = target,
+                             .transport_cost = Money{0}});
+        return CommandResult::success().add_message(compat::format(
+            "Navigated to the depot export screen (city {})", target.value));
       },
   };
 }
@@ -596,7 +632,7 @@ Examples:
   nav stock
   nav stock meat
 )",
-          .args = {ingredient_category_arg()},
+          .args = {optional_ingredient_category_arg()},
           .handler = [](const CommandContext& ctx) -> CommandResult {
             ctx.state.bootstrap_minimal_playable_world(ctx.context);
             if (!ctx.state.active_restaurant()) {
@@ -622,7 +658,8 @@ Examples:
           },
       })
       .add_subcommand(make_nav_depot())
-      .add_subcommand(make_nav_order());
+      .add_subcommand(make_nav_order())
+      .add_subcommand(make_nav_export());
 }
 
 } // namespace debug::commands
