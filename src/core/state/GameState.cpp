@@ -806,14 +806,12 @@ GameState::mayor_award_call(const MayorAwardEvent& award_event) const {
   }
   core::ActorId mayor_id = mayor_actors[0]->id();
 
-  std::optional<int> award_winner = award_event.winner_player_id;
-
-  if (award_event.announces_winner) {
+  if (award_event.announces_winner && !award_event.winner_player_id) {
     // Awards without a "nobody won" dialog silently skip if no one qualified.
     bool has_nobody_dialog =
         (award_event.type == MayorAwardType::BestImitator ||
          award_event.type == MayorAwardType::TransAtlanticTrade);
-    if (!award_winner.has_value() && !has_nobody_dialog) {
+    if (!has_nobody_dialog) {
       return std::nullopt;
     }
   }
@@ -825,7 +823,7 @@ GameState::mayor_award_call(const MayorAwardEvent& award_event) const {
     conv_type = MayorConversationType::MostBeautifulRestaurantAward;
     break;
   case MayorAwardType::PizzaOfTheYear:
-    conv_type = award_winner.has_value()
+    conv_type = award_event.announces_winner
                     ? MayorConversationType::PizzaOfTheYearWinner
                     : MayorConversationType::PizzaOfTheYearCompetition;
     break;
@@ -849,7 +847,8 @@ GameState::mayor_award_call(const MayorAwardEvent& award_event) const {
                     .type = conv_type,
                     .restaurant_id = std::nullopt,
                     .is_first_inspection = std::nullopt,
-                    .award_winner_player_id = award_winner};
+                    .announces_winner = award_event.announces_winner,
+                    .award_winner_player_id = award_event.winner_player_id};
 }
 
 void GameState::process_mayor_award_event(const MayorAwardEvent& award_event) {

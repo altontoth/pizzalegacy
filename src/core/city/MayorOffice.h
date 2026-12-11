@@ -29,9 +29,6 @@ enum class MayorAwardType {
 
 struct MayorAwardEvent {
   MayorAwardType type{MayorAwardType::None};
-  // nullopt = advance notice (no winner determined yet).
-  // Some(id) = the winner's player index, or -1 if nobody qualified (used by
-  // awards that have a "nobody won" dialog).
   std::optional<int> winner_player_id{std::nullopt};
   bool announces_winner{false};
 };

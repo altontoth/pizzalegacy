@@ -621,7 +621,6 @@ void TurnOrchestrator::show_next_deferred_inspection() {
                  .type = conv_type,
                  .restaurant_id = deferred.restaurant_id,
                  .is_first_inspection = deferred.is_first,
-                 .award_winner_player_id = std::nullopt,
                  .inspection_star_gained = outcome.star_gained,
                  .inspection_star_lost = outcome.star_lost,
                  .on_complete = std::move(on_complete)});

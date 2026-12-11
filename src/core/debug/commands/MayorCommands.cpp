@@ -8,9 +8,11 @@
 
 #include "core/city/City.h"
 #include "core/city/MayorOffice.h"
+#include "core/conversations/MayorConversation.h"
 #include "core/debug/command/CommonArgs.h"
 #include "core/restaurant/Restaurant.h"
 #include "core/state/GameState.h"
+#include "core/state/UIState.h"
 #include "engine/FormatCompat.h"
 
 using namespace debug::command;
@@ -187,6 +189,53 @@ Examples:
   };
 }
 
+static CommandDef make_mayor_listen() {
+  return CommandDef{
+      .name = "listen",
+      .description = "Hear out the mayor's award call and hang up",
+      .help_text = R"(Usage: mayor listen
+
+Prints everything the mayor says in the award call on screen, then closes it.
+
+Example:
+  mayor listen
+)",
+      .handler = [](const CommandContext& ctx) -> CommandResult {
+        auto* call = ctx.state.ui().top_as<MayorState>();
+        auto* city = ctx.state.active_city();
+        if (!city || !call || call->is_first_inspection.has_value()) {
+          return CommandResult::error("No award call on screen");
+        }
+
+        MayorConversation conversation{ctx.state,
+                                       city->actor_by_id(call->id),
+                                       city->mayor_office(),
+                                       call->type,
+                                       std::nullopt,
+                                       call->announces_winner,
+                                       call->award_winner_player_id};
+        auto result = CommandResult::success();
+        while (true) {
+          const auto lines = conversation.lines();
+          if (lines.empty()) {
+            break;
+          }
+          result.add_message(lines.front().text);
+          if (lines.front().is_terminal || !conversation.advance()) {
+            break;
+          }
+        }
+
+        auto on_complete = std::move(call->on_complete);
+        ctx.state.ui().pop();
+        if (on_complete) {
+          on_complete();
+        }
+        return result;
+      },
+  };
+}
+
 static CommandDef make_mayor_favor() {
   return CommandDef{
       .name = "favor",
@@ -310,10 +359,12 @@ CommandDef make_mayor_commands() {
   return CommandDef{
       .name = "mayor",
       .description = "Mayor interaction commands",
-      .help_text = "Trigger mayor events (inspect, award, fee, favor, status)",
+      .help_text =
+          "Trigger mayor events (inspect, award, listen, fee, favor, status)",
   }
       .add_subcommand(make_mayor_inspect())
       .add_subcommand(make_mayor_award())
+      .add_subcommand(make_mayor_listen())
       .add_subcommand(make_mayor_fee())
       .add_subcommand(make_mayor_favor())
       .add_subcommand(make_mayor_status());
