@@ -305,7 +305,8 @@ void restore_staff(const LegacyStaff& st, Restaurant& restaurant,
 }
 
 // A mission's dates take the save's year; no mission runs into the next one.
-MafiaMission build_mafia_mission(const LegacyMafiaMission& lm, int year) {
+std::optional<MafiaMission> build_mafia_mission(const LegacyMafiaMission& lm,
+                                                int year) {
   MafiaMission m;
   m.mission_type = static_cast<MafiaMissionType>(lm.mission_type - 1);
   m.active = true;
@@ -326,6 +327,11 @@ MafiaMission build_mafia_mission(const LegacyMafiaMission& lm, int year) {
   case MafiaMissionType::Weapon:
     m.item_index = static_cast<int>(MafiaLine::FLAME_THROWERS) +
                    (lm.item_index - first_weapon_item);
+    if (!m.has_valid_weapon_order()) {
+      Logger::warn("Legacy save has a weapon mission with an invalid order, "
+                   "dropping it");
+      return std::nullopt;
+    }
     break;
   case MafiaMissionType::Investment:
     m.item_index =
@@ -387,8 +393,8 @@ void restore_mafia_mission(Player& player, const LegacySave& save, int slot) {
   if (!mission) {
     return;
   }
-  MafiaMission m = build_mafia_mission(*mission, save.date().year);
-  player.mafia_state().active_mission = std::move(m);
+  player.mafia_state().active_mission =
+      build_mafia_mission(*mission, save.date().year);
 }
 
 void apply_restaurant_timers(const LegacyRestaurant& r,

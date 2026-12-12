@@ -217,9 +217,9 @@ void TurnOrchestrator::end_of_turn(EndOfDayCause cause) {
     turn_pipeline_.emplace_back(
         turn::ProcessRestaurant{in_scope_ids[i], interactive});
     turn_pipeline_.emplace_back(turn::DailySettlement{in_scope_ids[i]});
-    if (interactive && electricity_invoice_due) {
+    if (current_player->is_human_controlled() && electricity_invoice_due) {
       turn_pipeline_.emplace_back(
-          turn::MonthlyRestaurantInvoice{in_scope_ids[i]});
+          turn::MonthlyRestaurantInvoice{in_scope_ids[i], interactive});
     }
     // Delay is so that humans can see the amount of cash they have change live,
     // per restaurant that gets processed. With automatic reports on,
@@ -621,7 +621,6 @@ void TurnOrchestrator::show_next_deferred_inspection() {
                  .type = conv_type,
                  .restaurant_id = deferred.restaurant_id,
                  .is_first_inspection = deferred.is_first,
-                 .award_winner_player_id = std::nullopt,
                  .inspection_star_gained = outcome.star_gained,
                  .inspection_star_lost = outcome.star_lost,
                  .on_complete = std::move(on_complete)});
@@ -848,7 +847,8 @@ void TurnOrchestrator::run_away_day() {
 
 void TurnOrchestrator::build_turn_pipeline(
     bool wrapped, core::PlayerId prev_player_id,
-    std::vector<core::RestaurantId> prev_restaurant_ids, bool prev_is_human) {
+    std::vector<core::RestaurantId> prev_restaurant_ids,
+    bool prev_interactive) {
   auto* new_player = gs_->players_[gs_->active_player_.value].get();
   // Clock only runs for human players, but AdvanceDate still needs a
   // time-of-day for the new date so for AI players we just use the default
@@ -929,15 +929,17 @@ void TurnOrchestrator::build_turn_pipeline(
     turn_pipeline_.emplace_back(turn::FloorEditingBonus{});
   }
 
-  if (prev_is_human) {
+  if (gs_->player(prev_player_id)->is_human_controlled()) {
     if (is_end_of_week) {
       turn_pipeline_.emplace_back(
           turn::WeeklyReports{.previous_player = prev_player_id,
                               .restaurant_ids = std::move(prev_restaurant_ids),
-                              .interleave_electricity = is_end_of_month});
+                              .interleave_electricity = is_end_of_month,
+                              .interactive = prev_interactive});
     }
     if (is_end_of_month) {
-      turn_pipeline_.emplace_back(turn::MonthlyInvoice{prev_player_id});
+      turn_pipeline_.emplace_back(
+          turn::MonthlyInvoice{prev_player_id, prev_interactive});
     }
   }
 
@@ -1121,11 +1123,19 @@ TurnOrchestrator::execute_pipeline_step(const turn::Step& step) {
           },
 
           [&](const turn::WeeklyReports& s) {
+            const auto city = gs_->player_cities()[s.previous_player.value];
             std::vector<Restaurant*> restaurants;
             for (auto rid : s.restaurant_ids) {
-              if (auto* r = gs_->restaurant(rid)) {
+              auto* r = gs_->restaurant(rid);
+              if (r && r->property().city().id() == city) {
                 restaurants.push_back(r);
               }
+            }
+            if (!s.interactive) {
+              core::finance::apply_weekly_settlement(*gs_, s.previous_player,
+                                                     restaurants,
+                                                     s.interleave_electricity);
+              return StepResult::Done;
             }
             if (s.interleave_electricity) {
               // Defer resumption via on_done so MonthlyInvoice only runs after
@@ -1151,6 +1161,13 @@ TurnOrchestrator::execute_pipeline_step(const turn::Step& step) {
             }
             auto invoice =
                 core::finance::collect_electricity_slot_invoice(*rest);
+            if (!s.interactive) {
+              if (auto* player = gs_->player(*owner)) {
+                core::finance::apply_electricity_slot_invoice(*gs_, *player,
+                                                              invoice);
+              }
+              return StepResult::Done;
+            }
             gs_->turn_presenter().show_electricity_slot_invoice(
                 invoice, [this, invoice, owner = *owner]() {
                   if (auto* player = gs_->player(owner)) {
@@ -1168,6 +1185,10 @@ TurnOrchestrator::execute_pipeline_step(const turn::Step& step) {
               return StepResult::Done;
             }
             auto costs = core::finance::collect_monthly_costs(*gs_, *player);
+            if (!s.interactive) {
+              core::finance::apply_monthly_costs(*gs_, *player, costs);
+              return StepResult::Done;
+            }
             gs_->turn_presenter().show_monthly_invoice(
                 s.previous_player, costs,
                 [this, costs, id = s.previous_player]() {

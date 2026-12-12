@@ -28,6 +28,7 @@
 #include "core/city/District.h"
 #include "core/city/Property.h"
 #include "core/conversations/MafiaLine.h"
+#include "core/item/Item.h"
 #include "core/restaurant/Restaurant.h"
 #include "core/restaurant/RestaurantTypes.h"
 #include "core/state/EndOfDayCause.h"
@@ -37,6 +38,7 @@
 #include "core/tutorial/Tutorial.h"
 #include "core/tutorial/TutorialStep.h"
 #include "core/util/Constants.h"
+#include "engine/FormatCompat.h"
 #include "engine/Random.h"
 #include "engine/audio/AudioManager.h"
 #include "engine/geom/Spaces.h"
@@ -581,7 +583,8 @@ void CityView::handle_mouse_click_zoom_close(WorldPoint p) {
         state_.ui().push<MafiaMissionViewState>(
             MafiaLine::SSSHHH_HERE_TAKE_THIS_SUITCASE);
       }
-      else {
+      else if (state_.active_player()->complete_mafia_dropoff(
+                   time.current_date())) {
         state_.ui().push<MafiaMissionViewState>(
             MafiaLine::COME_ON_HAND_IT_OVER);
       }

@@ -688,10 +688,11 @@ void CityFactory::populate_properties(City& city) {
   // based on the average size of the property.
   for (std::size_t index = 0; index < map_data_.size(); ++index) {
     auto type = map_data_[index];
-    if (City::is_business_premise_by_type(type) || type == 0x04) {
+    if (City::is_business_premise_by_type(type) ||
+        City::is_depot_by_type(type)) {
       auto prop_type = PropertyType::BUSINESS_PREMISE;
       // Todo: restaurant?
-      if (type == 0x04) {
+      if (City::is_depot_by_type(type)) {
         prop_type = PropertyType::DEPOT;
       }
       auto district_index =

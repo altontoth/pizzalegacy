@@ -28,6 +28,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <cstdlib>
 #include <iostream>
 #include <optional>
@@ -449,15 +450,26 @@ void Player::weapon_unit_cost(core::item::Item id, Money unit_cost) {
   weapon_unit_cost_[static_cast<std::size_t>(id)] = unit_cost;
 }
 
-void Player::use_weapon(const GameDate& date, core::item::Item id) {
-  if (inventory_.remove(id, 1) == 0) {
-    return;
-  }
-  Money cost = weapon_unit_cost(id);
+void Player::use_weapon(const GameDate& date, core::item::Item id, int qty) {
+  const int used = inventory_.remove(id, qty);
+  Money cost = weapon_unit_cost(id) * used;
   if (cost.cents > 0) {
     financials_.transfer(date, Account::Weapons, Account::ProfitAndLoss, cost,
                          balance_sheet_only);
   }
+}
+
+bool Player::complete_mafia_dropoff(const GameDate& date) {
+  auto& mission = mafia_state_.active_mission;
+  assert(mission);
+  if (mission->mission_type == MafiaMissionType::Weapon) {
+    if (inventory_.count(mission->weapon()) < mission->quantity) {
+      return false;
+    }
+    use_weapon(date, mission->weapon(), mission->quantity);
+  }
+  mission->completed = true;
+  return true;
 }
 
 int Player::buy_weapons(const GameDate& date, core::item::Item id, int qty,

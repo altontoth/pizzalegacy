@@ -10,7 +10,9 @@
 #include "core/finance/Money.h"
 #include "core/food/Ingredient.h"
 #include "core/food/IngredientCategoryType.h"
-#include "views/screens/stock/StockMain.h"
+#include "core/state/InterruptionRate.h"
+#include "views/base/MainPanelView.h"
+#include "views/ui/status/StatusController.h"
 
 #include <vector>
 
@@ -28,18 +30,19 @@ struct ExportItem {
   int transfer_amount{0};
 };
 
-class DepotExportScreen : public views::screens::stock::StockMain {
+class DepotExportScreen : public MainPanelView {
 public:
   DepotExportScreen(GameContext& context, GameState& state,
                     IngredientCategory category, core::CityId target_city_id,
                     Money transport_cost);
   void tick() override;
   void render(const RenderContext& ctx) override;
-
-protected:
-  void set_up_input_panel() override;
+  InterruptionRate interruption_rate() const override {
+    return InterruptionRate::OnAction;
+  }
 
 private:
+  void set_up_input_panel();
   void draw_page_header(const RenderContext& ctx);
   void draw_ingredient_list(const RenderContext& ctx);
   void execute_export();
@@ -49,6 +52,7 @@ private:
   void handle_button_release(bool is_left_button);
   void update_held_button_repeat();
 
+  StatusController status_controller_;
   IngredientCategory category_;
   core::CityId target_city_id_;
   Money transport_cost_;

@@ -476,6 +476,7 @@ void CompetitionCoordinator::advance_annual_competition() {
     gs_->ui().push<MayorState>(MayorState{
         .id = mayor_id,
         .type = MayorConversationType::PizzaOfTheYearWinner,
+        .announces_winner = true,
         .award_winner_player_id = winner_player_id,
     });
     ac.phase = Phase::ShowingWinner;

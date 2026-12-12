@@ -48,10 +48,8 @@ struct CharacterFileDOS {
   // Starting money (10 bytes read; first 8 bytes interpreted as a double).
   uint8_t starting_money_raw[10];
 
-  // Pizzas per day (1 byte).
-  uint8_t pizzas_per_day;
+  uint16_t pizzas_per_day;
 
-  uint8_t unknown3;
   uint8_t unknown4;
   uint8_t unknown5;
   uint8_t unknown6;

@@ -426,7 +426,8 @@ ViewFactory::Result ViewFactory::create(GameContext& context, GameState& gs) {
             }
             auto conversation = std::make_unique<MayorConversation>(
                 gs, actor, city->mayor_office(), mys.type, opt_outcome,
-                mys.award_winner_player_id, restaurant_name);
+                mys.announces_winner, mys.award_winner_player_id,
+                restaurant_name);
             if (mys.on_complete) {
               conversation->on_end_ = mys.on_complete;
             }

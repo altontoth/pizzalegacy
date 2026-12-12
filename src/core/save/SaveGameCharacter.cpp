@@ -9,6 +9,7 @@
 #include <array>
 #include <cstdint>
 #include <ctime>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -26,6 +27,7 @@
 #include "core/supply/ActiveContract.h"
 #include "core/util/Constants.h"
 #include "core/util/GameContext.h"
+#include "engine/Logger.h"
 
 namespace save {
 
@@ -636,7 +638,7 @@ static json mission_to_json(const MafiaMission& m) {
   return j;
 }
 
-static MafiaMission json_to_mission(const json& j) {
+static std::optional<MafiaMission> json_to_mission(const json& j) {
   MafiaMission m;
   m.mission_type = static_cast<MafiaMissionType>(j.value("mission_type", 0));
   m.active = j.value("active", false);
@@ -651,6 +653,12 @@ static MafiaMission json_to_mission(const json& j) {
   m.busted = j.value("busted", false);
   m.item_index = j.value("item_index", 0);
   m.quantity = j.value("quantity", 0);
+  if (m.mission_type == MafiaMissionType::Weapon &&
+      !m.has_valid_weapon_order()) {
+    Logger::warn(
+        "Save has a weapon mission with an invalid order, dropping it");
+    return std::nullopt;
+  }
   m.clan = j.value("clan", 0);
   m.city = core::CityId{j.value("city", 0)};
   m.cash_amount = Money{j.value("cash_amount", int64_t{0})};

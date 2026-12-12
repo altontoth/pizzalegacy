@@ -115,6 +115,7 @@ struct WeeklyReports {
   core::PlayerId previous_player;
   std::vector<core::RestaurantId> restaurant_ids;
   bool interleave_electricity{false};
+  bool interactive{false};
 };
 
 // End-of-month electricity/slot invoice for one restaurant. Only used when
@@ -122,11 +123,13 @@ struct WeeklyReports {
 struct MonthlyRestaurantInvoice {
   static constexpr const char* name = "MonthlyRestaurantInvoice";
   core::RestaurantId id;
+  bool interactive{false};
 };
 
 struct MonthlyInvoice {
   static constexpr const char* name = "MonthlyInvoice";
   core::PlayerId previous_player;
+  bool interactive{false};
 };
 
 struct Autosave {

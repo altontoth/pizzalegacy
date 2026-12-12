@@ -315,6 +315,7 @@ struct MayorState {
   MayorConversationType type{MayorConversationType::PhoneCall};
   std::optional<core::RestaurantId> restaurant_id;
   std::optional<bool> is_first_inspection; // true=first, false=regular
+  bool announces_winner{false};
   std::optional<int> award_winner_player_id;
   bool inspection_star_gained{false};
   bool inspection_star_lost{false};

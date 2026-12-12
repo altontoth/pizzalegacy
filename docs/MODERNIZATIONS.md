@@ -165,10 +165,10 @@ Tab does in the restaurant view.
 On a pizza page you can't edit, a click anywhere takes you back as if you had
 clicked the Back button.
 
-### Capacity bars rescale with demand
-In the original the capacity screen's bars stop growing once demand passes a
-fixed limit, so any shortages could be hidden if demand and supply were high
-enough. Now the scale widens to fit demand, so you can always see if one of the
+### Capacity bars rescale to fit
+In the original the capacity screen's bars stop growing once they pass a fixed
+limit, so any shortages could be hidden if demand and supply were high enough.
+Now the scale widens to fit the largest bar, so you can always see if one of the
 things in that screen is a bottleneck.
 
 ### Euromap destination selection

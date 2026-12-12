@@ -18,6 +18,7 @@
 #include "core/item/Item.h"
 #include "core/state/GameState.h"
 #include "core/supply/FoodSupplier.h"
+#include "core/supply/StockOrder.h"
 #include "engine/FormatCompat.h"
 #include "engine/Random.h"
 
@@ -566,6 +567,122 @@ Examples:
   };
 }
 
+static ArgSpec from_city_arg() {
+  ArgSpec arg = active_city_arg();
+  arg.name = "from_city";
+  arg.description = "City to ship from (@ for active city)";
+  return arg;
+}
+
+static CommandDef make_depot_ship() {
+  return CommandDef{
+      .name = "ship",
+      .description = "Ship stock to the player's depot in another city",
+      .help_text =
+          R"(Usage: depot ship <city_id> <ingredient_id> <kg> [transport_cost] [from_city] [player_id]
+
+Ships an ingredient between two of a player's depots.
+
+Arguments:
+  city_id        - City to ship to
+  ingredient_id  - Ingredient ID (0-89)
+  kg             - Kilograms to ship
+  transport_cost - Price of the transport in dollars (default: 0)
+  from_city      - City to ship from (@ for active city)
+  player_id      - Player ID (@ for active player)
+
+Examples:
+  depot ship 0 5 10             # 10kg of ingredient 5 to city 0, free
+  depot ship 0 5 10 500         # the same, paying $500
+  depot ship 0 5 10 500 1 0     # from city 1, for player 0
+)",
+      .args =
+          {
+              ArgSpec{
+                  .name = "city_id",
+                  .type = ArgType::CityId,
+                  .optional = false,
+                  .description = "City to ship to",
+              },
+              ArgSpec{
+                  .name = "ingredient_id",
+                  .type = ArgType::Int,
+                  .optional = false,
+                  .description = "Ingredient ID (0-89)",
+                  .min_value = 0,
+                  .max_value = 89,
+              },
+              ArgSpec{
+                  .name = "kg",
+                  .type = ArgType::Int,
+                  .optional = false,
+                  .description = "Kilograms to ship",
+                  .min_value = 1,
+                  .max_value = 1000000,
+              },
+              ArgSpec{
+                  .name = "transport_cost",
+                  .type = ArgType::Money,
+                  .optional = true,
+                  .description = "Price of the transport in dollars",
+                  .min_value = 0,
+                  .max_value = 100000000,
+              },
+              from_city_arg(),
+              active_player_arg(),
+          },
+      .handler = [](const CommandContext& ctx) -> CommandResult {
+        auto target_id = ctx.city_id(0);
+        auto ingredient_id = static_cast<int>(ctx.int_arg(1));
+        auto kg = static_cast<int>(ctx.int_arg(2));
+        auto cost = ctx.has_arg(3) ? ctx.money_arg(3) : Money{0};
+        auto from_id = ctx.city_id(4);
+        auto player_id = ctx.player_id(5);
+
+        auto* player = ctx.state.player(player_id);
+        if (!player) {
+          return CommandResult::error(
+              compat::format("Player {} not found", player_id.value));
+        }
+        if (!is_valid_city_id(from_id)) {
+          return CommandResult::error("No city to ship from");
+        }
+        ctx.state.ensure_city_loaded(from_id);
+        auto* from = ctx.state.city(from_id);
+        ctx.state.ensure_city_loaded(target_id);
+        auto* to = ctx.state.city(target_id);
+        if (to == from) {
+          return CommandResult::error("Cannot ship a city's stock to itself");
+        }
+        for (const auto* city : {from, to}) {
+          if (count_player_depots(*city, player->id()) == 0) {
+            return CommandResult::error(
+                compat::format("Player has no depot in {}", city->name()));
+          }
+        }
+
+        const auto* stock = from->central_depot(player->id())
+                                .get_ingredient_stock(ingredient_id);
+        const int held_kg = stock ? stock->quantity / 1000 : 0;
+        if (held_kg < kg) {
+          return CommandResult::error(compat::format(
+              "The depot in {} holds only {}kg", from->name(), held_kg));
+        }
+
+        const auto type =
+            static_cast<core::food::IngredientType>(ingredient_id);
+        if (!ship_between_depots(ctx.state, *player, *from, *to,
+                                 {{.type = type, .kg = kg}}, cost)) {
+          return CommandResult::error("Player cannot pay for the transport");
+        }
+
+        return CommandResult::success().add_message(
+            compat::format("Shipped {}kg of ingredient {} from {} to {}", kg,
+                           ingredient_id, from->name(), to->name()));
+      },
+  };
+}
+
 static CommandDef make_depot_stock() {
   return CommandDef{
       .name = "stock",
@@ -583,11 +700,12 @@ CommandDef make_depot_commands() {
       .name = "depot",
       .aliases = {"d", "dep"},
       .description = "Depot management commands",
-      .help_text = "Manage depots: give, info, stock, weapons",
+      .help_text = "Manage depots: give, info, stock, ship, weapons",
   }
       .add_subcommand(make_depot_give())
       .add_subcommand(make_depot_info())
       .add_subcommand(make_depot_stock())
+      .add_subcommand(make_depot_ship())
       .add_subcommand(make_depot_weapons());
 }
 

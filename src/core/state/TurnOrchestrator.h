@@ -223,7 +223,7 @@ private:
   turn::StepResult finish_end_of_turn(const turn::FinishTurn& step);
   void build_turn_pipeline(bool wrapped, core::PlayerId prev_player_id,
                            std::vector<core::RestaurantId> prev_restaurant_ids,
-                           bool prev_is_human);
+                           bool prev_interactive);
   void snapshot_weekly_profits(
       const std::vector<core::RestaurantId>& restaurant_ids);
   bool is_restaurant_in_processing_scope(const Restaurant& rest,

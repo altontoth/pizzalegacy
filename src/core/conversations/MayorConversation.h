@@ -28,6 +28,7 @@ public:
   MayorConversation(GameState&, const Actor*, MayorOffice& mo,
                     MayorConversationType mt,
                     std::optional<InspectionOutcome> outcome = std::nullopt,
+                    bool announces_winner = false,
                     std::optional<int> award_winner_player_id = std::nullopt,
                     std::string restaurant_name = {});
 
@@ -43,11 +44,13 @@ private:
                                       MayorConversationType,
                                       const MayorOffice& mo);
   MayorLine outcome_result_line() const;
+  bool has_winner() const;
   // True when the active player is the award winner.
   bool active_player_won() const;
 
   MayorOffice& mayor_office_;
   std::optional<InspectionOutcome> inspection_outcome_;
+  bool announces_winner_;
   std::optional<int> award_winner_player_id_;
   std::string restaurant_name_;
   std::string appointment_date_str_;

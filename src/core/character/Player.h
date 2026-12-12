@@ -137,7 +137,9 @@ public:
   int buy_weapons(const GameDate& date, core::item::Item id, int qty,
                   Money price_per);
 
-  void use_weapon(const GameDate& date, core::item::Item id);
+  void use_weapon(const GameDate& date, core::item::Item id, int qty = 1);
+
+  [[nodiscard]] bool complete_mafia_dropoff(const GameDate& date);
   core::food::PlayerRecipes& recipes() { return recipes_; };
   const core::food::PlayerRecipes& recipes() const { return recipes_; };
 

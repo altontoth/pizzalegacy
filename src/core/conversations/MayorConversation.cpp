@@ -12,16 +12,19 @@
 #include "core/character/Player.h"
 #include "core/character/SocialStatus.h"
 #include "core/conversations/MayorLine.h"
+#include "core/state/UIState.h"
 #include "engine/FormatCompat.h"
 
 MayorConversation::MayorConversation(GameState& state, const Actor* actor,
                                      MayorOffice& mo, MayorConversationType mt,
                                      std::optional<InspectionOutcome> outcome,
+                                     bool announces_winner,
                                      std::optional<int> award_winner_player_id,
                                      std::string restaurant_name)
     : BaseConversation(compute_start_line(state, actor, mt, mo), state,
                        "t/bg.e", actor),
       mayor_office_(mo), inspection_outcome_(outcome),
+      announces_winner_(announces_winner),
       award_winner_player_id_(award_winner_player_id),
       restaurant_name_(std::move(restaurant_name)) {
 
@@ -58,8 +61,12 @@ MayorLine MayorConversation::outcome_result_line() const {
   return MayorLine::QUALITY_NOT_CHANGED;
 }
 
+bool MayorConversation::has_winner() const {
+  return award_winner_player_id_.has_value();
+}
+
 bool MayorConversation::active_player_won() const {
-  if (!award_winner_player_id_.has_value() || *award_winner_player_id_ < 0) {
+  if (!has_winner()) {
     return false;
   }
   auto* winner = state_.players()[*award_winner_player_id_];
@@ -152,7 +159,7 @@ bool MayorConversation::advance() {
   // Quarterly award greeting: the "goes to" line once a winner is determined,
   // the fee text before that.
   case MayorLine::HELLO_MOST_BEAUTIFUL_RESTAURANT_IN_TOWN:
-    if (award_winner_player_id_.has_value()) {
+    if (announces_winner_) {
       current_line(MayorLine::THE_AWARD_FOR_MOST_BEAUTIFUL_RESTAURANT_GOES_TO);
     }
     else {
@@ -160,7 +167,7 @@ bool MayorConversation::advance() {
     }
     break;
   case MayorLine::HELLO_BEST_INVESTOR_IN_TOWN:
-    if (award_winner_player_id_.has_value()) {
+    if (announces_winner_) {
       current_line(MayorLine::BEST_INVESTOR_IN_TOWN_WENT_TO);
     }
     else {
@@ -168,7 +175,7 @@ bool MayorConversation::advance() {
     }
     break;
   case MayorLine::HELLO_GOLDEN_BOW_TIE:
-    if (award_winner_player_id_.has_value()) {
+    if (announces_winner_) {
       current_line(MayorLine::GOLDEN_BOW_TIE_GOES_TO);
     }
     else {
@@ -176,8 +183,8 @@ bool MayorConversation::advance() {
     }
     break;
   case MayorLine::HELLO_TRANS_ATLANTIC_TRADE_AWARD:
-    if (award_winner_player_id_.has_value()) {
-      if (*award_winner_player_id_ >= 0) {
+    if (announces_winner_) {
+      if (has_winner()) {
         current_line(MayorLine::THE_TRANS_ATLANTIC_TRADE_AWARD_WENT_TO);
       }
       else {
@@ -195,6 +202,7 @@ bool MayorConversation::advance() {
   case MayorLine::POTY_WINNER:
     if (active_player_won()) {
       current_line(MayorLine::YOU_WON_PIZZA_OF_THE_YEAR);
+      break;
     }
     return false;
 
@@ -202,7 +210,7 @@ bool MayorConversation::advance() {
     current_line(MayorLine::LAST_YEAR_MOST_PIZZA_COMPETITIONS_WON_BY);
     break;
   case MayorLine::LAST_YEAR_MOST_PIZZA_COMPETITIONS_WON_BY:
-    if (award_winner_player_id_.has_value() && *award_winner_player_id_ >= 0) {
+    if (has_winner()) {
       current_line(MayorLine::AWARD_WINNER_NAME_CONGRATS);
     }
     else {
@@ -302,7 +310,7 @@ std::vector<ConversationLine<MayorLine>> MayorConversation::lines() const {
   case MayorLine::AWARD_WINNER_NAME_CONGRATS: { // "<name>!!! Congratulations!"
                                                 // (Best Imitator)
     std::string name;
-    if (award_winner_player_id_.has_value() && *award_winner_player_id_ >= 0) {
+    if (has_winner()) {
       auto* winner = state_.players()[*award_winner_player_id_];
       name = winner ? winner->name() : "";
     }
@@ -327,7 +335,7 @@ std::vector<ConversationLine<MayorLine>> MayorConversation::lines() const {
 
   case MayorLine::POTY_WINNER: {
     std::string name;
-    if (award_winner_player_id_.has_value() && *award_winner_player_id_ >= 0) {
+    if (has_winner()) {
       auto* winner = state_.players()[*award_winner_player_id_];
       name = winner ? winner->name() : "";
     }

@@ -26,8 +26,9 @@ DepotExportScreen::DepotExportScreen(GameContext& context, GameState& state,
                                      IngredientCategory category,
                                      core::CityId target_city_id,
                                      Money transport_cost)
-    : StockMain(context, state), category_(category),
-      target_city_id_(target_city_id), transport_cost_(transport_cost) {
+    : MainPanelView(context, state), status_controller_(state.status()),
+      category_(category), target_city_id_(target_city_id),
+      transport_cost_(transport_cost) {
 
   source_city_ = state_.active_city();
 
@@ -60,10 +61,9 @@ DepotExportScreen::DepotExportScreen(GameContext& context, GameState& state,
     items_.push_back(item);
   }
 
-  status_controller_.show_restaurant({.state = &state_,
-                                      .rest = state_.active_restaurant(),
-                                      .label = "EXPORT"});
   set_up_input_panel();
+  status_controller_.show_city_default(
+      {.state = &state_, .city = source_city_});
 }
 
 void DepotExportScreen::tick() { update_held_button_repeat(); }
@@ -217,8 +217,6 @@ void DepotExportScreen::draw_ingredient_list(const RenderContext& ctx) {
 }
 
 void DepotExportScreen::set_up_input_panel() {
-  input_panel_->delete_buttons();
-
   input_panel_->add_button(Icon::THUMBS_UP, ButtonType::Horizontal,
                            ButtonPosition::BottomLeft, "O.K.",
                            [this] { execute_export(); });
