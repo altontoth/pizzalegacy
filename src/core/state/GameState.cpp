@@ -913,58 +913,35 @@ void GameState::on_city_entered(core::CityId city_id, const Player& player) {
   process_pending_milestones();
 }
 
-void GameState::check_mafia_deadlines() {
-  // Only reached on a human player's turn.
-  auto* player = active_player();
-  auto* city = active_city();
-
-  auto mafia_actors = city->actors(ActorType::MAFIA);
+void GameState::push_mafia_call(int clan, MafiaMode mode) {
+  auto mafia_actors = active_city()->actors(ActorType::MAFIA);
   if (mafia_actors.empty()) {
     return;
   }
+  const int idx =
+      std::clamp(clan, 0, static_cast<int>(mafia_actors.size()) - 1);
+  ui_.push<MafiaState>(MafiaState{.id = mafia_actors[idx]->id(),
+                                  .mode = mode,
+                                  .restaurant_id = std::nullopt});
+}
+
+void GameState::check_mafia_deadlines() {
+  // Only reached on a human player's turn.
+  auto* player = active_player();
   const auto& date = time_.current_date();
 
-  // A mafia call must come from the clan the player dealt with.
-  auto clan_actor_id = [&](int clan) {
-    int idx = std::clamp(clan, 0, static_cast<int>(mafia_actors.size()) - 1);
-    return mafia_actors[idx]->id();
-  };
-
-  // Loan repayment check
   auto& loan = player->mafia_state().loan;
   if (loan && date >= loan->due_date) {
-    ui_.push<MafiaState>(MafiaState{.id = clan_actor_id(loan->clan),
-                                    .mode = MafiaMode::LoanRepaymentDue,
-                                    .restaurant_id = std::nullopt});
+    push_mafia_call(loan->clan, MafiaMode::LoanRepaymentDue);
     return;
   }
 
   auto& mission = player->mafia_state().active_mission;
 
-  // Mission deadline check
-  if (mission && mission->active) {
-    // Package missions fail immediately once the pickup window has passed,
-    // since without the item the dropoff can never succeed. But if the
-    // player already picked up the package, the window passing is expected.
-    if (mission->mission_type == MafiaMissionType::Package &&
-        !mission->pickup_done && mission->pickup.has_passed(time_)) {
-      ui_.push<MafiaState>(MafiaState{.id = clan_actor_id(mission->clan),
-                                      .mode = MafiaMode::MissionOverdue,
-                                      .restaurant_id = std::nullopt});
-      return;
-    }
-    if (date > mission->deadline && !mission->completed) {
-      ui_.push<MafiaState>(MafiaState{.id = clan_actor_id(mission->clan),
-                                      .mode = MafiaMode::MissionOverdue,
-                                      .restaurant_id = std::nullopt});
-      return;
-    }
-    if (date >= mission->deadline && mission->completed) {
-      ui_.push<MafiaState>(MafiaState{.id = clan_actor_id(mission->clan),
-                                      .mode = MafiaMode::MissionDeadlineReached,
-                                      .restaurant_id = std::nullopt});
-      return;
-    }
+  if (mission && mission->active && mission->deadline_passed(time_)) {
+    push_mafia_call(mission->clan, mission->completed
+                                       ? MafiaMode::MissionDeadlineReached
+                                       : MafiaMode::MissionOverdue);
   }
 }
 

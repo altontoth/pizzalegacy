@@ -426,6 +426,7 @@ public:
   // Checks the mafia countdowns against today's date. Each one can open a
   // conversation.
   void check_mafia_deadlines();
+  void push_mafia_call(int clan, MafiaMode mode);
 
   // Returns active city if possible, otherwise first loaded city, otherwise
   // city 0.

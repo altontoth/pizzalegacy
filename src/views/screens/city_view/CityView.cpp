@@ -568,8 +568,7 @@ void CityView::handle_mouse_click_zoom_close(WorldPoint p) {
       if (mission.busted) {
         // Pre-rolled bust: police arrest instead of mission success.
         // Crime code = mission type (Package=1, Weapon=3, Laundering=4, etc.)
-        auto crime = static_cast<ArrestReason>(
-            static_cast<int>(mission.mission_type) + 1);
+        auto crime = static_cast<ArrestReason>(mission.type_number());
         // Social penalty fires before police: -(crime_code x 10)
         if (auto* player = state_.active_player()) {
           state_.adjust_social_score(*player, -static_cast<int>(crime) * 10);
@@ -585,6 +584,7 @@ void CityView::handle_mouse_click_zoom_close(WorldPoint p) {
       }
       else if (state_.active_player()->complete_mafia_dropoff(
                    time.current_date())) {
+        state_.push_mafia_call(mission.clan, MafiaMode::MissionDeadlineReached);
         state_.ui().push<MafiaMissionViewState>(
             MafiaLine::COME_ON_HAND_IT_OVER);
       }

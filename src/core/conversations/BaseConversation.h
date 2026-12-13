@@ -73,6 +73,8 @@ struct LineOptions {
   bool prepend_text = false;
 };
 
+enum class BackAction { Leave, Advance, End, Ignore };
+
 template <typename LineEnum> class BaseConversation {
 public:
   using line_enum = LineEnum;
@@ -128,7 +130,9 @@ public:
     return !lines().empty() && lines().at(0).is_terminal;
   }
 
-  [[nodiscard]] virtual bool back_allowed() const { return true; }
+  [[nodiscard]] virtual BackAction back_action() const {
+    return BackAction::Leave;
+  }
 
 protected:
   // Helper to create a ConversationLine from the loaded text vector.

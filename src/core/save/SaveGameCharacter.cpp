@@ -9,6 +9,7 @@
 #include <array>
 #include <cstdint>
 #include <ctime>
+#include <magic_enum/magic_enum.hpp>
 #include <optional>
 #include <string>
 #include <utility>
@@ -612,10 +613,11 @@ static json mission_to_json(const MafiaMission& m) {
   j["active"] = m.active;
   j["risk_pct"] = m.risk_pct;
   j["reward"] = m.reward.cents;
-  j["deadline"] = date_to_json(m.deadline);
-  j["deadline_hour"] = m.deadline_hour;
-  j["deadline_minute"] = m.deadline_minute;
+  j["deadline"] = date_to_json(m.deadline.date);
+  j["deadline_hour"] = m.deadline.hour;
+  j["deadline_minute"] = m.deadline.minute;
   j["completed"] = m.completed;
+  j["pickup_done"] = m.pickup_done;
   j["busted"] = m.busted;
   j["item_index"] = m.item_index;
   j["quantity"] = m.quantity;
@@ -640,16 +642,24 @@ static json mission_to_json(const MafiaMission& m) {
 
 static std::optional<MafiaMission> json_to_mission(const json& j) {
   MafiaMission m;
-  m.mission_type = static_cast<MafiaMissionType>(j.value("mission_type", 0));
+  const auto mission_type =
+      magic_enum::enum_cast<MafiaMissionType>(j.value("mission_type", 0));
+  if (!mission_type) {
+    Logger::warn("Save has a mission with an unknown type, dropping it");
+    return std::nullopt;
+  }
+  m.mission_type = *mission_type;
   m.active = j.value("active", false);
   m.risk_pct = j.value("risk_pct", 0);
   m.reward = Money{j.value("reward", int64_t{0})};
   if (j.contains("deadline")) {
-    m.deadline = json_to_date(j["deadline"]);
+    m.deadline.date = json_to_date(j["deadline"]);
   }
-  m.deadline_hour = j.value("deadline_hour", 0);
-  m.deadline_minute = j.value("deadline_minute", 0);
+  m.deadline.hour = j.value("deadline_hour", 0);
+  m.deadline.minute = j.value("deadline_minute", 0);
   m.completed = j.value("completed", false);
+  m.pickup_done =
+      j.value("pickup_done", m.mission_type == MafiaMissionType::Package);
   m.busted = j.value("busted", false);
   m.item_index = j.value("item_index", 0);
   m.quantity = j.value("quantity", 0);

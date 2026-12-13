@@ -19,9 +19,10 @@
 MafiaMissionView::MafiaMissionView(GameContext& context, GameState& state,
                                    MafiaLine line)
     : MainPanelView(context, state), line_(line) {
-  auto& mission = state_.active_player()->mafia_state().active_mission;
-  if (mission && line_ == MafiaLine::SSSHHH_HERE_TAKE_THIS_SUITCASE) {
-    mission->pickup_done = true;
+  auto* player = state_.active_player();
+  if (player->mafia_state().active_mission &&
+      line_ == MafiaLine::SSSHHH_HERE_TAKE_THIS_SUITCASE) {
+    player->collect_mafia_package();
   }
 
   auto file = fileutils::open("t/mafia.e");
