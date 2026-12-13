@@ -65,6 +65,9 @@ struct InvoiceConfig {
   std::function<void()> on_dismiss;
 };
 
-Surface render_invoice(FontManager& font, const InvoiceConfig& config);
+int max_invoice_scroll(const InvoiceConfig& config);
+
+Surface render_invoice(FontManager& font, const InvoiceConfig& config,
+                       int first_line = 0);
 
 } // namespace views::ui::finance

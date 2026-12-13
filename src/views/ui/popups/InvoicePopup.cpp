@@ -6,6 +6,7 @@
 
 #include "views/ui/popups/InvoicePopup.h"
 
+#include <algorithm>
 #include <utility>
 
 InvoicePopup::InvoicePopup(const GameContext& ctx,
@@ -20,6 +21,14 @@ void InvoicePopup::add_interactions(views::ui::InteractionContext ictx,
                       DisplayConstants::SCREEN_HEIGHT};
   ictx.layers.create_frame_item(
       click_area, "invoice_popup", [this](views::ui::InteractionEvent ie) {
+        if (ie.type == views::ui::InteractionEvent::Type::Scroll) {
+          const int delta = std::clamp(ie.scroll_delta, -1, 1);
+          first_line_ =
+              std::clamp(first_line_ - delta, 0,
+                         views::ui::finance::max_invoice_scroll(cfg_));
+          mark_dirty();
+          return;
+        }
         if (ie.button != views::ui::MouseButton::Left ||
             ie.type != views::ui::InteractionEvent::Type::ButtonDown) {
           return;
@@ -32,6 +41,6 @@ void InvoicePopup::add_interactions(views::ui::InteractionContext ictx,
 }
 
 void InvoicePopup::render(Surface& surface, ViewPoint origin) {
-  auto invoice = views::ui::finance::render_invoice(*font_, cfg_);
+  auto invoice = views::ui::finance::render_invoice(*font_, cfg_, first_line_);
   surface.blit_raw(invoice, origin);
 }

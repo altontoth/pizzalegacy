@@ -21,4 +21,5 @@ public:
 private:
   views::ui::finance::InvoiceConfig cfg_;
   callback_t on_dismiss_;
+  int first_line_ = 0;
 };
