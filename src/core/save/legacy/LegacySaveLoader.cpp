@@ -788,9 +788,6 @@ void rederive_day_start(GameState& state) {
   if (!player || !city) {
     return;
   }
-  if (!state.turn().begin_restaurant_day(city->id(), player->id())) {
-    return;
-  }
   for (Restaurant* restaurant :
        state.restaurants_in_city(player->id(), city->id())) {
     restaurant->start_of_day(state);

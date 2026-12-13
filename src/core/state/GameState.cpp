@@ -309,7 +309,11 @@ void GameState::active_city(core::CityId city_id) {
     city_initialised_[city_id.value] = true;
     initialise_city_for_ai(city);
   }
-  player_city_[active_player_.value] = city_id;
+  auto& player_city = player_city_[active_player_.value];
+  if (player_city && *player_city != city_id) {
+    turn_.drop_events_on_departure();
+  }
+  player_city = city_id;
   turn_.run_city_start_of_day(city);
 }
 
@@ -891,21 +895,6 @@ void GameState::on_city_entered(core::CityId city_id, const Player& player) {
     p->mark_city_visited(city_id);
   }
 
-  // Travelling leaves behind the calls queued by the restaurants back home.
-  if (status_queue_city_ && *status_queue_city_ != city_id) {
-    status_hub_.clear_queue();
-    turn_.drop_city_local_events_outside(city_id);
-  }
-  status_queue_city_ = city_id;
-
-  // Restaurants outside the city the player woke up in start their day on
-  // arrival, as in the original. Re-entry later the same day is a no-op.
-  if (turn_.begin_restaurant_day(city_id, player.id())) {
-    for (auto* restaurant : restaurants_in_city(player.id(), city_id)) {
-      restaurant->start_of_day(*this);
-    }
-  }
-
   using core::events::MilestoneId;
   auto arrival = static_cast<MilestoneId>(
       static_cast<int>(MilestoneId::ArrivalInParis) + city_id.value);
@@ -1138,6 +1127,9 @@ void GameState::finalize_initialization(GameContext& context) {
     }
   }
   active_player(core::PlayerId{0});
+  for (auto* restaurant : restaurants_in_city(active_player_, cfg.city_id)) {
+    restaurant->start_of_day(*this);
+  }
 
   initializer_.reset(); // Clear after use
 }

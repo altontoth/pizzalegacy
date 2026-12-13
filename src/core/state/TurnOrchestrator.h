@@ -58,24 +58,12 @@ public:
   // calendar day; also called by GameState when a city becomes active.
   void run_city_start_of_day(City& city);
 
-  // Returns true if it ran (first time of the day), false for any subsequent
-  // invocations.
-  bool begin_restaurant_day(core::CityId city, core::PlayerId player);
-
   using CityDayFlags = std::array<bool, NUMBER_OF_CITIES>;
-  using RestaurantDayFlags =
-      std::array<std::array<bool, NUMBER_OF_PLAYERS>, NUMBER_OF_CITIES>;
   [[nodiscard]] const CityDayFlags& city_start_of_day_flags() const {
     return city_start_of_day_ran_;
   }
   void city_start_of_day_flags(const CityDayFlags& flags) {
     city_start_of_day_ran_ = flags;
-  }
-  [[nodiscard]] const RestaurantDayFlags& restaurant_day_flags() const {
-    return restaurant_day_ran_;
-  }
-  void restaurant_day_flags(const RestaurantDayFlags& flags) {
-    restaurant_day_ran_ = flags;
   }
 
   // The AI gets one closure or attempted heavy attack per city per day,
@@ -170,7 +158,7 @@ public:
 
   void queue_manager_alert(core::RestaurantId rid, std::string message,
                            int display_block);
-  void drop_city_local_events_outside(core::CityId city);
+  void drop_events_on_departure();
   bool queue_mayor_award(const MayorAwardEvent& ev, core::PlayerId player_id);
 
   // Queue a mayor inspection and show it immediately (debug use).
@@ -242,6 +230,7 @@ private:
   // Appends unless the player's slots are full; returns whether it fit.
   bool queue_call(const DeferredCall& call);
   bool is_call_due(const DeferredCall& call) const;
+  void drop_undelivered_calls();
 
   void show_next_deferred_staff_event();
   // Returns whether an alert was shown.
@@ -263,9 +252,6 @@ private:
   // cleared at start of each calendar day, set when run_city_start_of_day
   // fires
   CityDayFlags city_start_of_day_ran_{};
-
-  // Make sure we run begin_restaurant_day only once per day.
-  RestaurantDayFlags restaurant_day_ran_{};
 
   // See ai_action_taken. Cleared with the rest at the day boundary.
   CityDayFlags city_ai_action_taken_{};

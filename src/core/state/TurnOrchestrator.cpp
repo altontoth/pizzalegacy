@@ -149,9 +149,7 @@ void TurnOrchestrator::end_of_turn(EndOfDayCause cause) {
 
   // Calls the player never received are dropped at the end of the day.
   if (interactive) {
-    std::erase_if(deferred_calls_, [this](const DeferredCall& call) {
-      return takes_a_slot(call) && can_deliver_to_active_player(call);
-    });
+    drop_undelivered_calls();
   }
 
   // Ending the turn flushes the staff event dialogs that have not fired yet,
@@ -424,23 +422,16 @@ void TurnOrchestrator::queue_manager_alert(core::RestaurantId rid,
   deferred_manager_alerts_.push_back({rid, std::move(message), display_block});
 }
 
-void TurnOrchestrator::drop_city_local_events_outside(core::CityId city) {
-  // Only drop the events for the active player
-  auto is_elsewhere = [this, city](core::RestaurantId rid) {
-    if (!can_deliver_to_active_player(rid)) {
-      return false;
-    }
-    auto* restaurant = gs_->restaurant(rid);
-    return !restaurant || restaurant->property().city().id() != city;
-  };
-  std::erase_if(deferred_manager_alerts_,
-                [&](const DeferredManagerAlert& alert) {
-                  return is_elsewhere(alert.restaurant_id);
-                });
-  std::erase_if(deferred_calls_, [&](const DeferredCall& call) {
-    return call.kind == DeferredCall::Kind::MayorInspection &&
-           is_elsewhere(call.restaurant_id);
+void TurnOrchestrator::drop_undelivered_calls() {
+  std::erase_if(deferred_calls_, [this](const DeferredCall& call) {
+    return takes_a_slot(call) && can_deliver_to_active_player(call);
   });
+}
+
+void TurnOrchestrator::drop_events_on_departure() {
+  gs_->status().clear_queue();
+  deferred_manager_alerts_.clear();
+  drop_undelivered_calls();
 }
 
 bool TurnOrchestrator::queue_mayor_award(const MayorAwardEvent& ev,
@@ -1055,7 +1046,6 @@ TurnOrchestrator::execute_pipeline_step(const turn::Step& step) {
             auto* player = gs_->active_player();
             const bool is_human = player && player->is_human_controlled();
             gs_->status().clear_queue();
-            gs_->status_queue_city_ = gs_->active_city_;
             deferred_manager_alerts_.clear();
             if (is_human) {
               gs_->status().suppress(false);
@@ -1063,18 +1053,10 @@ TurnOrchestrator::execute_pipeline_step(const turn::Step& step) {
                 player->financials().reset_days_present();
               }
             }
-            // Human restaurants that are in scope are all in the active city,
-            // so the per-city guard keeps the city-view-entry trigger from
-            // running the day twice. AI has this single trigger, so no guard
-            // needed.
-            const bool run_day =
-                !is_human ||
-                begin_restaurant_day(gs_->active_city_, gs_->active_player_);
             for (auto* restaurant :
                  gs_->restaurants_in_all_cities(gs_->active_player_)) {
-              if (run_day && restaurant &&
-                  is_restaurant_in_processing_scope(*restaurant,
-                                                    gs_->active_player_)) {
+              if (restaurant && is_restaurant_in_processing_scope(
+                                    *restaurant, gs_->active_player_)) {
                 restaurant->start_of_day(*gs_);
                 if (is_human) {
                   if (auto insp = restaurant->take_pending_inspection()) {
@@ -1085,9 +1067,7 @@ TurnOrchestrator::execute_pipeline_step(const turn::Step& step) {
                 }
               }
             }
-            if (run_day) {
-              raid_depots(gs_->active_player_);
-            }
+            raid_depots(gs_->active_player_);
             deliver_depot_stock(gs_->active_player_);
             pending_ai_auto_end_turn_ = !is_human;
             if (!pending_ai_auto_end_turn_) {
@@ -1388,9 +1368,6 @@ void TurnOrchestrator::end_of_day() {
 
   city_start_of_day_ran_.fill(false);
   city_ai_action_taken_.fill(false);
-  for (auto& per_player : restaurant_day_ran_) {
-    per_player.fill(false);
-  }
 
   tick_active_cities();
 
@@ -1406,16 +1383,6 @@ void TurnOrchestrator::end_of_day() {
       player->decay_competition_willingness();
     }
   }
-}
-
-bool TurnOrchestrator::begin_restaurant_day(core::CityId city,
-                                            core::PlayerId player) {
-  bool& ran = restaurant_day_ran_[city.value][player.value];
-  if (ran) {
-    return false;
-  }
-  ran = true;
-  return true;
 }
 
 // Chance each day before district_investigation_draw_day that the police

@@ -433,8 +433,7 @@ public:
   // such restaurant, leaving the layout alone.
   bool ai_layout(int index, int furniture_count);
 
-  // Runs once per day per restaurant: at the owner's turn start, or on arrival
-  // in its city, whichever comes first.
+  // Runs at most once per day.
   void start_of_day(class GameState& game_state);
   void end_of_day(class GameState& game_state);
   // Returns (and clears) player-facing staff event dialogs queued during

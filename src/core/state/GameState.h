@@ -537,8 +537,6 @@ private:
   // Where each human player is.
   std::array<std::optional<core::CityId>, NUMBER_OF_PLAYERS> player_city_;
   int price_update_category_{0};
-  // City whose restaurants the queued status notifications belong to.
-  std::optional<core::CityId> status_queue_city_;
   ViewPoint city_position_{ViewPoint{-1, -1}};
   std::optional<core::DistrictIndex> active_district_index_;
   // Per-player city view state, persisted across screen transitions.
