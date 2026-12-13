@@ -8,14 +8,17 @@
 
 #include "core/city/MayorOffice.h"
 #include "core/common/Ids.h"
+#include "core/events/MilestoneId.h"
 #include "core/restaurant/StaffEventData.h"
 #include "core/state/EndOfDayCause.h"
 #include "core/state/InterruptionRate.h"
 #include "core/state/TurnPipeline.h"
+#include "core/state/UIState.h"
 #include "core/util/Constants.h"
 
 #include <array>
 #include <deque>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -37,6 +40,17 @@ public:
   // Defer end_of_turn to the next GameState::update() tick.
   void request_end_of_turn(EndOfDayCause cause);
   void skip_to_next_player(); // jail/holiday release: non-interactive
+
+  struct GameOverNotice {
+    core::PlayerId player;
+    GameOverCause cause;
+    std::optional<core::events::MilestoneId> message;
+  };
+  // Shows a player's game over. A step of the pipeline that eliminates someone
+  // has it shown before the next step; anywhere else it shows at once. With no
+  // human left the pipeline is cleared and the turns stop.
+  void announce_game_over(const GameOverNotice& notice);
+  bool has_pending_game_over() const { return !pending_game_overs_.empty(); }
 
   // Drain the end-of-turn pipeline until a step yields to the UI. Async
   // steps resume by calling this from their completion callback.
@@ -217,7 +231,13 @@ private:
       const std::vector<core::RestaurantId>& restaurant_ids);
   bool is_restaurant_in_processing_scope(const Restaurant& rest,
                                          core::PlayerId owner) const;
-  void next_player();
+  [[nodiscard]] bool next_player();
+  void enter_active_players_city();
+  void drain_pipeline();
+  turn::StepResult skip_eliminated_active_player();
+  void stop_turns();
+  void show_next_game_over(bool resume_pipeline);
+  void game_over_closed(core::PlayerId player, bool resume_pipeline);
   // An event is deliverable when its restaurant belongs to the active player
   bool can_deliver_to_active_player(core::RestaurantId rid) const;
   bool can_deliver_to_active_player(const DeferredCall& call) const;
@@ -261,6 +281,8 @@ private:
   // build_turn_pipeline() (day/turn boundary steps), drained by
   // advance_pipeline().
   std::deque<turn::Step> turn_pipeline_;
+  int pipeline_drain_depth_{0};
+  std::deque<GameOverNotice> pending_game_overs_;
   // Countdown for an active Delay step; tick_pipeline_delay() resumes the
   // pipeline at 0.
   int pipeline_delay_frames_{0};

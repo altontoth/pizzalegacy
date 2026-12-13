@@ -8,6 +8,7 @@
 #include "core/Demographics.h"
 #include "core/character/Character.h"
 #include "core/character/Player.h"
+#include "core/character/SocialStatus.h"
 #include "core/city/City.h"
 #include "core/common/Ids.h"
 #include "core/debug/command/CommonArgs.h"
@@ -51,7 +52,8 @@ static CommandDef make_player_info() {
       .help_text = R"(Usage: player info [player_id]
 
 Displays detailed information about a player including name, cash balance,
-age, health, energy and the hours their day runs.
+human or AI, status, scores and ranks, courage, personality, age, health,
+energy and the hours their day runs.
 
 Examples:
   player info          # Show active player info
@@ -84,6 +86,35 @@ Examples:
         lines.push_back(compat::format("Age: {}  Health: {}  Energy: {}",
                                        character.age(), character.health(),
                                        character.energy()));
+
+        const auto status_name = [](PlayerStatus status) {
+          switch (status) {
+          case PlayerStatus::Active:
+            return "active";
+          case PlayerStatus::InPrison:
+            return "in prison";
+          case PlayerStatus::OnHoliday:
+            return "on holiday";
+          case PlayerStatus::Eliminated:
+            return "eliminated";
+          }
+          return "unknown";
+        };
+        lines.push_back(
+            compat::format("Controlled by: {}  Status: {}",
+                           player->is_human_controlled() ? "human" : "AI",
+                           status_name(player->status())));
+        const auto& social = player->social_status();
+        const int difficulty = ctx.state.difficulty_level();
+        lines.push_back(compat::format(
+            "Social score: {} (rank {})  Underworld score: {} (rank {})",
+            social.social_score(),
+            social_rank(social.social_score(), difficulty),
+            social.underworld_score(),
+            social_rank(social.underworld_score(), difficulty)));
+        lines.push_back(compat::format("Courage: {}  Personality: {}",
+                                       character.courage(),
+                                       character.personality()));
 
         lines.push_back(compat::format("Day runs {} to {}",
                                        player->start_of_day_time(),

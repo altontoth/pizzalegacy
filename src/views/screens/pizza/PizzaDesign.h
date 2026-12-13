@@ -10,12 +10,12 @@
 #include <optional>
 
 #include "core/GameTypes.h"
-#include "core/events/MilestoneId.h"
 #include "core/food/BakeSession.h"
 #include "core/food/Pizza.h"
 #include "core/food/Recipe.h"
 #include "core/food/StandardPizza.h"
 #include "core/food/Topping.h"
+#include "core/state/CompetitionCoordinator.h"
 #include "core/state/CompetitionSession.h"
 #include "core/state/UIState.h"
 #include "engine/geom/Camera.h"
@@ -134,7 +134,7 @@ private:
   std::optional<CompetitionSession> competition_;
   std::optional<core::PlayerId> competing_player_id_;
   std::function<void()> on_done_;
-  std::optional<core::events::MilestoneId> pending_competition_message_;
+  std::optional<WinnerMessage> pending_competition_message_;
   uint64_t competition_design_ticks_{0};
   int reveal_delay_remaining_ticks_{0};
   bool reveal_speed_boost_{false};

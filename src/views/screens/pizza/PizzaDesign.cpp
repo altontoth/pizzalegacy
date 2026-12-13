@@ -647,7 +647,8 @@ void PizzaDesign::create_input_panel() {
           bake_session(nullptr);
           state_.ui().pop();
           if (pending_competition_message_) {
-            state_.deliver_milestone(*pending_competition_message_);
+            state_.deliver_milestone(pending_competition_message_->milestone,
+                                     pending_competition_message_->winner);
           }
           if (on_done_) {
             on_done_();

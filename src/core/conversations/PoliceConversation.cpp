@@ -561,9 +561,9 @@ void PoliceConversation::go_to_jail(int days) {
 
   // Show prison fullscreen after the conversation view pops.
   // The on_dismiss callback starts the jail day loop.
-  on_end_ = [&state = state_] {
+  on_end_ = [&state = state_, player_id = player->id()] {
     state.deliver_milestone(
-        core::events::MilestoneId::YouAreOnTheWayToPrison, [&state] {
+        core::events::MilestoneId::YouAreOnTheWayToPrison, player_id, [&state] {
           state.turn().request_end_of_turn(EndOfDayCause::PlayerAction);
         });
   };

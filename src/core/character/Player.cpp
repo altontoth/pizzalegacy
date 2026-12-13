@@ -287,12 +287,7 @@ void Player::end_of_week(GameState& game_state) {
     for (const auto& s_ptr : city->suppliers()) {
       if (s_ptr->relationship(id_).outstanding_debt.cents > 0) {
         Logger::warn("[Finance] {} - BANKRUPT! Unpaid supplier debt", name_);
-        game_state.deliver_milestone(
-            core::events::MilestoneId::NotAbleToPaySuppliers,
-            [this, &game_state]() {
-              game_state.eliminate_player(id_,
-                                          GameOverCause::BankruptSuppliers);
-            });
+        game_state.eliminate_player(id_, GameOverCause::BankruptSuppliers);
         return;
       }
     }

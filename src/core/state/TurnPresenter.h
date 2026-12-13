@@ -8,10 +8,13 @@
 
 #include "core/city/MayorOffice.h"
 #include "core/common/Ids.h"
+#include "core/events/MilestoneId.h"
 #include "core/finance/TurnInvoices.h"
+#include "core/state/UIState.h"
 #include "core/time/GameDate.h"
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -59,6 +62,12 @@ public:
                                      const GameDate& date,
                                      std::function<void()> on_closed) = 0;
 
+  // The player's fullscreen message, if there is one, then the game over
+  // screen. on_done runs when the game goes on without them.
+  virtual void show_game_over(core::PlayerId player, GameOverCause cause,
+                              std::optional<core::events::MilestoneId> message,
+                              std::function<void()> on_done) = 0;
+
   virtual void tick() {}
 };
 
@@ -96,6 +105,11 @@ public:
   }
   void show_winner_announcement(const MayorAwardEvent& /*award*/,
                                 std::function<void()> on_done) override {
+    on_done();
+  }
+  void show_game_over(core::PlayerId /*player*/, GameOverCause /*cause*/,
+                      std::optional<core::events::MilestoneId> /*message*/,
+                      std::function<void()> on_done) override {
     on_done();
   }
   // Held until the next tick so the steps queued behind the card run first.

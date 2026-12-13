@@ -7,6 +7,8 @@
 #include "core/state/TurnOrchestrator.h"
 
 #include <algorithm>
+#include <deque>
+#include <iterator>
 #include <optional>
 #include <utility>
 #include <variant>
@@ -71,7 +73,7 @@ bool all_human_players_away(const GameState& state) {
       continue;
     }
     found_human = true;
-    if (!player->is_away()) {
+    if (player->is_in_game() && !player->is_away()) {
       return false;
     }
   }
@@ -125,7 +127,7 @@ bool TurnOrchestrator::may_auto_end_turn() const {
   }
   // AI turns end when their turn card auto-dismisses, never by the clock.
   auto* player = gs_->active_player();
-  if (!player || !player->is_human_controlled()) {
+  if (!player || !player->is_human_controlled() || !player->is_in_game()) {
     return false;
   }
   return gs_->is_past_player_end_of_day();
@@ -135,6 +137,9 @@ bool TurnOrchestrator::may_auto_end_turn() const {
 constexpr int staff_events_per_day_end_flush = 2;
 
 void TurnOrchestrator::end_of_turn(EndOfDayCause cause) {
+  if (!gs_->has_human_in_game()) {
+    return;
+  }
   end_of_day_cause_ = cause;
   gs_->suspend_clock();
 
@@ -142,6 +147,16 @@ void TurnOrchestrator::end_of_turn(EndOfDayCause cause) {
   (void)gs_->take_pending_screen_charge();
 
   auto* current_player = gs_->active_player();
+
+  if (!current_player->is_in_game()) {
+    gs_->status().freeze_header(current_player->id());
+    turn_pipeline_.clear();
+    pipeline_activity_ = {};
+    turn_pipeline_.emplace_back(turn::PreparePlayerTurn{});
+    processing_end_of_turn_ = true;
+    advance_pipeline();
+    return;
+  }
 
   bool interactive = current_player->is_human_controlled() &&
                      !current_player->is_away() &&
@@ -603,10 +618,11 @@ void TurnOrchestrator::show_next_deferred_inspection() {
     }
   }
 
-  auto on_complete = [this, milestone]() {
+  const auto owner = restaurant->property().owner_or_tenant();
+  auto on_complete = [this, milestone, owner]() {
     showing_deferred_inspection_ = false;
-    if (milestone) {
-      gs_->deliver_milestone(*milestone);
+    if (milestone && owner) {
+      gs_->deliver_milestone(*milestone, *owner);
     }
   };
 
@@ -736,21 +752,8 @@ TurnOrchestrator::finish_end_of_turn(const turn::FinishTurn& step) {
   }
 
   auto previous_player_id = gs_->active_player_;
-  next_player();
-
-  // AI players don't have an active city
-  if (gs_->active_player()->is_human_controlled()) {
-    if (auto next_city = gs_->player_city_[gs_->active_player_.value]) {
-      if (*next_city != gs_->active_city_) {
-        gs_->clear_city_selection();
-        gs_->active_city_ = *next_city;
-        gs_->ui().push<CityViewState>(*next_city);
-      }
-    }
-  }
-
-  bool wrapped =
-      (previous_player_id.value > 0 && gs_->active_player_.value == 0);
+  const bool wrapped = next_player();
+  enter_active_players_city();
 
   // The driver keeps draining into the freshly built boundary steps.
   build_turn_pipeline(wrapped, previous_player_id, step.restaurant_ids,
@@ -760,12 +763,27 @@ TurnOrchestrator::finish_end_of_turn(const turn::FinishTurn& step) {
 
 void TurnOrchestrator::advance_pipeline() {
   pipeline_waiting_for_player_ = false;
+  ++pipeline_drain_depth_;
+  drain_pipeline();
+  --pipeline_drain_depth_;
+}
+
+void TurnOrchestrator::drain_pipeline() {
   while (!turn_pipeline_.empty()) {
     turn::Step step = std::move(turn_pipeline_.front());
     turn_pipeline_.pop_front();
     Logger::debug("TurnPipeline: step {} ({} remaining)", turn::step_name(step),
                   turn_pipeline_.size());
-    if (execute_pipeline_step(step) == turn::StepResult::Waiting) {
+    const auto result = execute_pipeline_step(step);
+    if (!gs_->has_human_in_game()) {
+      stop_turns();
+    }
+    if (!pending_game_overs_.empty()) {
+      pipeline_waiting_for_player_ = true;
+      show_next_game_over(result == turn::StepResult::Done);
+      return;
+    }
+    if (result == turn::StepResult::Waiting) {
       // Delay and FadeTransition wait on timers, every other waiting step
       // waits on the player.
       pipeline_waiting_for_player_ =
@@ -773,6 +791,49 @@ void TurnOrchestrator::advance_pipeline() {
           !std::holds_alternative<turn::FadeTransition>(step);
       return;
     }
+  }
+}
+
+void TurnOrchestrator::stop_turns() {
+  turn_pipeline_.clear();
+  pipeline_delay_frames_ = 0;
+  processing_end_of_turn_ = false;
+  pipeline_waiting_for_player_ = false;
+  should_end_of_turn_ = false;
+  pending_ai_auto_end_turn_ = false;
+}
+
+void TurnOrchestrator::announce_game_over(const GameOverNotice& notice) {
+  if (!gs_->has_human_in_game()) {
+    stop_turns();
+  }
+  pending_game_overs_.push_back(notice);
+  if (pipeline_drain_depth_ == 0) {
+    show_next_game_over(false);
+  }
+}
+
+void TurnOrchestrator::show_next_game_over(bool resume_pipeline) {
+  const auto notice = pending_game_overs_.front();
+  pending_game_overs_.pop_front();
+  gs_->turn_presenter().show_game_over(
+      notice.player, notice.cause, notice.message,
+      [this, player = notice.player, resume_pipeline] {
+        game_over_closed(player, resume_pipeline);
+      });
+}
+
+void TurnOrchestrator::game_over_closed(core::PlayerId player,
+                                        bool resume_pipeline) {
+  if (!pending_game_overs_.empty()) {
+    show_next_game_over(resume_pipeline);
+    return;
+  }
+  if (resume_pipeline) {
+    advance_pipeline();
+  }
+  else if (!processing_end_of_turn_ && gs_->active_player_ == player) {
+    end_of_turn(EndOfDayCause::PlayerAction);
   }
 }
 
@@ -784,10 +845,56 @@ bool TurnOrchestrator::is_pipeline_blocking_input() const {
          pipeline_delay_frames_ > 0;
 }
 
-void TurnOrchestrator::next_player() {
-  if (++gs_->active_player_.value >= NUMBER_OF_PLAYERS) {
-    gs_->active_player_.value = 0;
+bool TurnOrchestrator::next_player() {
+  bool wrapped = false;
+  do {
+    if (++gs_->active_player_.value >= NUMBER_OF_PLAYERS) {
+      gs_->active_player_.value = 0;
+      wrapped = true;
+    }
+  } while (!gs_->active_player()->is_in_game());
+  return wrapped;
+}
+
+void TurnOrchestrator::enter_active_players_city() {
+  // AI players don't have an active city
+  if (gs_->active_player()->is_human_controlled()) {
+    if (auto next_city = gs_->player_city_[gs_->active_player_.value]) {
+      if (*next_city != gs_->active_city_) {
+        gs_->clear_city_selection();
+        gs_->active_city_ = *next_city;
+        gs_->ui().push<CityViewState>(*next_city);
+      }
+    }
   }
+}
+
+turn::StepResult TurnOrchestrator::skip_eliminated_active_player() {
+  const bool autosave_due =
+      std::ranges::any_of(turn_pipeline_, [](const turn::Step& step) {
+        return std::holds_alternative<turn::Autosave>(step);
+      });
+  std::deque<turn::Step> reports;
+  for (auto& step : turn_pipeline_) {
+    if (std::holds_alternative<turn::WeeklyReports>(step) ||
+        std::holds_alternative<turn::MonthlyInvoice>(step)) {
+      reports.push_back(std::move(step));
+    }
+  }
+
+  const auto eliminated = gs_->active_player_;
+  const bool wrapped = next_player();
+  enter_active_players_city();
+  build_turn_pipeline(wrapped, eliminated, {}, false);
+  if (autosave_due) {
+    const auto turn_card =
+        std::ranges::find_if(turn_pipeline_, [](const turn::Step& step) {
+          return std::holds_alternative<turn::PlayerTurnCard>(step);
+        });
+    turn_pipeline_.insert(turn_card, turn::Autosave{});
+  }
+  std::ranges::move(reports, std::back_inserter(turn_pipeline_));
+  return turn::StepResult::Done;
 }
 
 void TurnOrchestrator::on_player_turn_card_finished() {
@@ -926,7 +1033,8 @@ void TurnOrchestrator::build_turn_pipeline(
     turn_pipeline_.emplace_back(turn::FloorEditingBonus{});
   }
 
-  if (gs_->player(prev_player_id)->is_human_controlled()) {
+  if (gs_->player(prev_player_id)->is_human_controlled() &&
+      gs_->player(prev_player_id)->is_in_game()) {
     if (is_end_of_week) {
       turn_pipeline_.emplace_back(
           turn::WeeklyReports{.previous_player = prev_player_id,
@@ -1049,6 +1157,9 @@ TurnOrchestrator::execute_pipeline_step(const turn::Step& step) {
           },
 
           [&](const turn::PreparePlayerTurn&) {
+            if (!gs_->active_player()->is_in_game()) {
+              return skip_eliminated_active_player();
+            }
             auto* player = gs_->active_player();
             const bool is_human = player && player->is_human_controlled();
             gs_->status().clear_queue();
@@ -1103,6 +1214,9 @@ TurnOrchestrator::execute_pipeline_step(const turn::Step& step) {
           },
 
           [&](const turn::WeeklyReports& s) {
+            if (!gs_->player(s.previous_player)->is_in_game()) {
+              return StepResult::Done;
+            }
             const auto city = gs_->player_cities()[s.previous_player.value];
             std::vector<Restaurant*> restaurants;
             for (auto rid : s.restaurant_ids) {
@@ -1161,7 +1275,7 @@ TurnOrchestrator::execute_pipeline_step(const turn::Step& step) {
 
           [&](const turn::MonthlyInvoice& s) {
             auto* player = gs_->player(s.previous_player);
-            if (!player) {
+            if (!player || !player->is_in_game()) {
               return StepResult::Done;
             }
             auto costs = core::finance::collect_monthly_costs(*gs_, *player);
@@ -1296,7 +1410,7 @@ void TurnOrchestrator::end_of_week_processing() {
 
   // Pay weekly staff salaries
   for (auto& player : gs_->players_) {
-    if (player) {
+    if (player && player->is_in_game()) {
       player->end_of_week(*gs_);
       player->financials().record_liquidity(player->cash_balance());
     }
@@ -1343,7 +1457,7 @@ void TurnOrchestrator::process_depot_theft() {
   using engine::random::rand_max_n;
   using engine::random::rand_percentage_chance;
   for (auto& player : gs_->players_) {
-    if (!player) {
+    if (!player || !player->is_in_game()) {
       continue;
     }
     auto& depot = city->central_depot(player->id());

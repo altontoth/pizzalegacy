@@ -103,12 +103,8 @@ first_job_milestone(MafiaMissionType type) {
 }
 
 void killed_by_mafia(GameState& state) {
-  const auto player_id = state.active_player()->id();
-  state.deliver_milestone(
-      core::events::MilestoneId::CoolVinnieAndBigLuigiTakeYouForABath,
-      [&state, player_id]() {
-        state.eliminate_player(player_id, GameOverCause::KilledByMafia);
-      });
+  state.eliminate_player(state.active_player()->id(),
+                         GameOverCause::KilledByMafia);
 }
 
 } // anonymous namespace

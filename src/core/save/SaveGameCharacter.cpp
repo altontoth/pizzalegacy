@@ -188,7 +188,7 @@ json player_to_json(const Player& player) {
     j["holiday_days_left"] = player.away_days_left();
   }
   j["criminal_record"] = player.criminal_record();
-  if (player.status() == PlayerStatus::Eliminated) {
+  if (!player.is_in_game()) {
     j["eliminated"] = true;
   }
   if (player.is_in_jail()) {

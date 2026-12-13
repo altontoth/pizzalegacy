@@ -9,6 +9,7 @@
 #include <array>
 #include <utility>
 
+#include "core/character/Player.h"
 #include "core/city/Property.h"
 #include "core/restaurant/PizzaSalesAggregator.h"
 #include "core/restaurant/Restaurant.h"
@@ -36,7 +37,15 @@ WeeksTakings::WeeksTakings(GameContext& context, GameState& state,
   create_buttons();
 }
 
-void WeeksTakings::tick() {}
+void WeeksTakings::tick() {
+  if (!end_of_week_mode_ || dismissed_ || !restaurant_) {
+    return;
+  }
+  const auto* owner = state_.restaurant_owner(*restaurant_);
+  if (owner && !owner->is_in_game()) {
+    dismiss();
+  }
+}
 
 void WeeksTakings::render(const RenderContext& ctx) {
   ctx.surface->palette(PaletteHandle{8});
@@ -476,6 +485,7 @@ void WeeksTakings::navigate_to_restaurant(core::RestaurantId new_id) {
 }
 
 void WeeksTakings::dismiss() {
+  dismissed_ = true;
   if (end_of_week_mode_) {
     views::ui::finance::show_staff_invoice_popup(context_, state_,
                                                  restaurant_id_, on_done_);

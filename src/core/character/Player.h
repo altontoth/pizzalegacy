@@ -89,7 +89,7 @@ public:
   void decrement_away_day();
   PlayerStatus status() const { return status_; }
   void eliminate() { status_ = PlayerStatus::Eliminated; }
-  void restore_active() { status_ = PlayerStatus::Active; }
+  bool is_in_game() const { return status_ != PlayerStatus::Eliminated; }
   void end_of_day(class GameState& game_state, EndOfDayCause cause);
 
   // Runs once the AI's restaurants have had their day.

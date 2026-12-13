@@ -10,6 +10,7 @@
 #include <cmath>
 #include <vector>
 
+#include "core/character/Player.h"
 #include "core/city/City.h"
 #include "core/city/EconomyTrend.h"
 #include "core/city/Property.h"
@@ -33,7 +34,7 @@ void ControlMap::build(const GameState& game_state, const City& city) {
   std::vector<RestaurantInfo> restaurants;
 
   for (auto* player : game_state.players()) {
-    if (!player) {
+    if (!player || !player->is_in_game()) {
       continue;
     }
 

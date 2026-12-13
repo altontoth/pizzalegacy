@@ -76,7 +76,7 @@ void PizzaCharts::build(GameState& game_state) {
   std::vector<Candidate> candidates;
 
   for (const auto* player : game_state.players()) {
-    if (!player) {
+    if (!player || !player->is_in_game()) {
       continue;
     }
 

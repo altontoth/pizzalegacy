@@ -45,5 +45,6 @@ private:
   Restaurant* restaurant_{nullptr};
   int current_page_{0};
   bool end_of_week_mode_{false};
+  bool dismissed_{false};
   std::function<void()> on_done_;
 };

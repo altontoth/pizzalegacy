@@ -5,6 +5,7 @@
  */
 
 #include "GameCommands.h"
+#include "core/common/Ids.h"
 #include "core/events/CareerLog.h"
 #include "core/events/MilestoneId.h"
 #include "core/food/PizzaJudging.h"
@@ -24,6 +25,7 @@
 #include "core/time/GameDate.h"
 #include "core/time/GameTime.h"
 #include "core/tutorial/Tutorial.h"
+#include "core/util/Constants.h"
 #include "core/util/GameContext.h"
 #include "engine/DisplayConstants.h"
 #include "engine/FormatCompat.h"
@@ -843,11 +845,8 @@ Valid causes: debts, suppliers, killed, tycoon
         std::string cause_str = ctx.string_arg(0);
 
         GameOverCause cause;
-        core::events::MilestoneId message;
         if (cause_str == "killed") {
           cause = GameOverCause::KilledByMafia;
-          message =
-              core::events::MilestoneId::CoolVinnieAndBigLuigiTakeYouForABath;
         }
         else if (cause_str == "tycoon") {
           if (!ctx.state.trigger_win_sequence(player->id())) {
@@ -858,17 +857,12 @@ Valid causes: debts, suppliers, killed, tycoon
         }
         else if (cause_str == "suppliers") {
           cause = GameOverCause::BankruptSuppliers;
-          message = core::events::MilestoneId::NotAbleToPaySuppliers;
         }
         else {
           cause = GameOverCause::BankruptDebts;
-          message = core::events::MilestoneId::NotAbleToPayDebts;
         }
 
-        ctx.state.deliver_milestone(
-            message, [player, cause, &state = ctx.state]() {
-              state.eliminate_player(player->id(), cause);
-            });
+        ctx.state.eliminate_player(player->id(), cause);
         return CommandResult::success().add_message(
             compat::format("Game over triggered: {}", cause_str));
       },
@@ -916,7 +910,7 @@ Example:
         const auto msg_id = static_cast<core::events::MilestoneId>(id);
         const bool already_shown =
             ctx.state.career_log().was_shown(msg_id, player->id());
-        ctx.state.deliver_milestone(msg_id);
+        ctx.state.deliver_milestone(msg_id, player->id());
         return CommandResult::success().add_message(
             compat::format("Fired levent {}: {}{}", id,
                            ctx.state.career_log().cv_label(msg_id),
@@ -1226,6 +1220,53 @@ Example:
   };
 }
 
+static CommandDef make_game_new() {
+  return CommandDef{
+      .name = "new",
+      .description = "Start a new quickstart game with several humans",
+      .help_text = R"(Usage: game new <humans> [city_id]
+
+Replaces the running game with a new quickstart game. The first <humans>
+players are human and get a restaurant in the city; the rest are AI.
+The city defaults to Madrid.
+
+Examples:
+  game new 2
+  game new 3 4
+)",
+      .args =
+          {
+              ArgSpec{
+                  .name = "humans",
+                  .type = ArgType::Int,
+                  .optional = false,
+                  .default_provider = DefaultProvider::None,
+                  .description = "Number of human players",
+                  .min_value = 1,
+                  .max_value = NUMBER_OF_PLAYERS,
+              },
+              ArgSpec{
+                  .name = "city_id",
+                  .type = ArgType::CityId,
+                  .optional = true,
+                  .default_provider = DefaultProvider::None,
+                  .description = "City to start in (default Madrid)",
+                  .min_value = 0,
+                  .max_value = NUMBER_OF_CITIES - 1,
+              },
+          },
+      .handler = [](const CommandContext& ctx) -> CommandResult {
+        const int humans = static_cast<int>(ctx.int_arg(0));
+        const core::CityId city =
+            ctx.has_arg(1) ? ctx.city_id(1) : GameState::madrid;
+        ctx.state.start_quickstart_world(ctx.context, humans, city);
+        ctx.state.ui().replace_top<CityViewState>(city);
+        return CommandResult::success().add_message(compat::format(
+            "New game with {} human(s) in city {}", humans, city.value));
+      },
+  };
+}
+
 CommandDef make_game_commands() {
   return CommandDef{
       .name = "game",
@@ -1234,6 +1275,7 @@ CommandDef make_game_commands() {
   }
       .add_subcommand(make_game_save())
       .add_subcommand(make_game_load())
+      .add_subcommand(make_game_new())
       .add_subcommand(make_game_loadlegacy())
       .add_subcommand(make_game_exit())
       .add_subcommand(make_game_date())
