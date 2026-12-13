@@ -679,7 +679,6 @@ json SaveGameManager::state_to_json(const GameState& state,
   }
   j["restaurants"] = std::move(restaurants_array);
 
-  // Save deferred staff events (queued at EOD, delivered at 10am next day)
   {
     json staff_array = json::array();
     for (const auto& ev : state.turn().deferred_staff_events()) {

@@ -435,12 +435,9 @@ public:
 
   // Runs at most once per day.
   void start_of_day(class GameState& game_state);
+  [[nodiscard]] std::vector<core::restaurant::StaffEventData>
+  start_staff_day(class GameState& game_state);
   void end_of_day(class GameState& game_state);
-  // Returns (and clears) player-facing staff event dialogs queued during
-  // end_of_day.
-  std::vector<core::restaurant::StaffEventData> take_pending_staff_events() {
-    return std::move(pending_staff_events_);
-  }
   void eod_batch_order_fulfillment(class GameState& game_state);
   void calculate_daily_pizza_sales_distribution(GameState& game_state);
 
@@ -524,6 +521,24 @@ public:
 
 private:
   friend struct save::RestaurantLoader;
+  void advance_staff_absence(GameState& game_state,
+                             const std::vector<Staff*>& away);
+
+  template <typename Fn> void for_each_staff(Fn&& fn) {
+    for (auto& cook : cooks_) {
+      if (cook) {
+        fn(*cook);
+      }
+    }
+    for (auto& waiter : waiters_) {
+      if (waiter) {
+        fn(*waiter);
+      }
+    }
+    if (manager_) {
+      fn(*manager_);
+    }
+  }
   // With fix_legacy_bugs off, the unexpected-events component keeps the last
   // hit once the slots are cleared.
   void calculate_popularity(const class Player& player, const class City& city,
@@ -557,7 +572,6 @@ private:
   ManagerSettings manager_settings_;
   std::optional<int> protection_timer_;
   bool protection_contacted_{false};
-  std::vector<core::restaurant::StaffEventData> pending_staff_events_;
 
   // Mayor inspection countdown
   int inspection_days_remaining_{0};

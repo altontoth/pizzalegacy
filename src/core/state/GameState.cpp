@@ -1128,7 +1128,7 @@ void GameState::finalize_initialization(GameContext& context) {
   }
   active_player(core::PlayerId{0});
   for (auto* restaurant : restaurants_in_city(active_player_, cfg.city_id)) {
-    restaurant->start_of_day(*this);
+    turn_.start_restaurant_day(*restaurant);
   }
 
   initializer_.reset(); // Clear after use

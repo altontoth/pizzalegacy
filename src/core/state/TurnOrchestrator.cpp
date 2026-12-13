@@ -235,6 +235,44 @@ void TurnOrchestrator::end_of_turn(EndOfDayCause cause) {
   advance_pipeline();
 }
 
+void TurnOrchestrator::start_restaurant_day(Restaurant& restaurant) {
+  restaurant.start_of_day(*gs_);
+  // Replace any existing queued event for the same staff member so that only
+  // the most recent event survives
+  for (auto& ev : restaurant.start_staff_day(*gs_)) {
+    auto it = std::ranges::find_if(
+        deferred_staff_events_, [&](const DeferredStaffEvent& d) {
+          return d.event.job_role == ev.job_role &&
+                 d.event.slot_index == ev.slot_index &&
+                 d.restaurant_id == restaurant.id();
+        });
+    if (it != deferred_staff_events_.end()) {
+      Logger::debug("[staff_event] replace queued event: rest={} role={} "
+                    "slot={} old_type={} new_type={}",
+                    restaurant.id().value, static_cast<int>(ev.job_role),
+                    ev.slot_index, static_cast<int>(it->event.type),
+                    static_cast<int>(ev.type));
+      it->event = ev;
+    }
+    else {
+      Logger::debug("[staff_event] enqueue: rest={} role={} slot={} "
+                    "type={} queue_size_after={}",
+                    restaurant.id().value, static_cast<int>(ev.job_role),
+                    ev.slot_index, static_cast<int>(ev.type),
+                    deferred_staff_events_.size() + 1);
+      deferred_staff_events_.push_back({ev, restaurant.id()});
+    }
+  }
+
+  const auto* owner = gs_->restaurant_owner(restaurant);
+  if (owner && owner->is_human_controlled()) {
+    if (auto is_first = restaurant.take_pending_inspection()) {
+      queue_mayor_inspection(owner->id(), restaurant.id(), *is_first,
+                             roll_inspection_block());
+    }
+  }
+}
+
 turn::StepResult
 TurnOrchestrator::process_restaurant_step(const turn::ProcessRestaurant& step) {
   auto* restaurant = gs_->restaurant(step.id);
@@ -246,38 +284,6 @@ TurnOrchestrator::process_restaurant_step(const turn::ProcessRestaurant& step) {
   restaurant->property().calculate_demographics(restaurant);
 
   gs_->status().refresh_header();
-
-  auto* owner = gs_->restaurant_owner(*restaurant);
-  if (owner && owner->is_human_controlled()) {
-    // Queue staff event dialogs for the next day: delivered at 10:00, or
-    // flushed by that day's End Turn if it comes first.
-    // Replace any existing queued event for the same staff member so that
-    // only the most recent event survives
-    for (auto& ev : restaurant->take_pending_staff_events()) {
-      auto it = std::ranges::find_if(
-          deferred_staff_events_, [&](const DeferredStaffEvent& d) {
-            return d.event.job_role == ev.job_role &&
-                   d.event.slot_index == ev.slot_index &&
-                   d.restaurant_id == restaurant->id();
-          });
-      if (it != deferred_staff_events_.end()) {
-        Logger::debug("[staff_event] replace queued event: rest={} role={} "
-                      "slot={} old_type={} new_type={}",
-                      restaurant->id().value, static_cast<int>(ev.job_role),
-                      ev.slot_index, static_cast<int>(it->event.type),
-                      static_cast<int>(ev.type));
-        it->event = ev;
-      }
-      else {
-        Logger::debug("[staff_event] enqueue: rest={} role={} slot={} "
-                      "type={} queue_size_after={}",
-                      restaurant->id().value, static_cast<int>(ev.job_role),
-                      ev.slot_index, static_cast<int>(ev.type),
-                      deferred_staff_events_.size() + 1);
-        deferred_staff_events_.push_back({ev, restaurant->id()});
-      }
-    }
-  }
 
   if (step.interactive) {
     // The daily report's dismiss button resumes the pipeline.
@@ -1047,8 +1053,9 @@ TurnOrchestrator::execute_pipeline_step(const turn::Step& step) {
             const bool is_human = player && player->is_human_controlled();
             gs_->status().clear_queue();
             deferred_manager_alerts_.clear();
+            const bool away = is_human && player->is_away();
             if (is_human) {
-              gs_->status().suppress(false);
+              gs_->status().suppress(away);
               if (gs_->time().current_date().week_day_index() == 0) {
                 player->financials().reset_days_present();
               }
@@ -1057,20 +1064,13 @@ TurnOrchestrator::execute_pipeline_step(const turn::Step& step) {
                  gs_->restaurants_in_all_cities(gs_->active_player_)) {
               if (restaurant && is_restaurant_in_processing_scope(
                                     *restaurant, gs_->active_player_)) {
-                restaurant->start_of_day(*gs_);
-                if (is_human) {
-                  if (auto insp = restaurant->take_pending_inspection()) {
-                    queue_mayor_inspection(gs_->active_player_,
-                                           restaurant->id(), *insp,
-                                           roll_inspection_block());
-                  }
-                }
+                start_restaurant_day(*restaurant);
               }
             }
             raid_depots(gs_->active_player_);
             deliver_depot_stock(gs_->active_player_);
             pending_ai_auto_end_turn_ = !is_human;
-            if (!pending_ai_auto_end_turn_) {
+            if (!pending_ai_auto_end_turn_ && !away) {
               for (auto& msg :
                    gs_->active_player()->take_pending_notifications()) {
                 gs_->status().post(std::move(msg));

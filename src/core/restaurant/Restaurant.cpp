@@ -924,67 +924,6 @@ void Restaurant::end_of_day(GameState& game_state) {
     return;
   }
 
-  // Staff processing runs at end of day. Flag resets and absence timer
-  // decrements happen for all restaurants (open or closed). Event generation
-  // and manager routine are skipped for closed restaurants.
-  {
-    // Fullscreen shown when a staff member masters the top course.
-    auto master_milestone = [](core::character::JobRole job) {
-      switch (job) {
-      case core::character::JobRole::WAITER:
-        return core::events::MilestoneId::FullyQualifiedWaiter;
-      case core::character::JobRole::MANAGER:
-        return core::events::MilestoneId::ManagerIsExpertInBusinessStudies;
-      case core::character::JobRole::CHEF:
-      case core::character::JobRole::NONE:
-        break;
-      }
-      return core::events::MilestoneId::FullyTrainedMasterchef;
-    };
-
-    auto reset_daily_staff = [&game_state, &master_milestone](Staff& s) {
-      s.late(false);
-      s.stole_money(false);
-      s.wants_to_quit(false);
-      s.demands_raise(false);
-      s.tick_days_away();
-
-      // For a training course that just finished we need to apply the effects.
-      if (s.on_course() && s.time_until_back() == 0) {
-        const auto& ch = s.character();
-        CourseResult res = s.complete_course();
-        game_state.status().post(StatusMsg{
-            .payload = compat::format(
-                "{} {} has {} been on the {} training course.", ch.first_name(),
-                ch.last_name(), res.success ? "successfully" : "not",
-                res.course_name),
-            .severity = StatusSeverity::Info,
-            .scope = StatusScope::Restaurant,
-        });
-        if (res.mastered) {
-          game_state.deliver_milestone(master_milestone(res.job));
-        }
-      }
-    };
-    for (auto& cook : cooks_) {
-      if (cook) {
-        reset_daily_staff(*cook);
-      }
-    }
-    for (auto& waiter : waiters_) {
-      if (waiter) {
-        reset_daily_staff(*waiter);
-      }
-    }
-    if (manager_) {
-      reset_daily_staff(*manager_);
-    }
-
-    core::restaurant::StaffEvents staff_events(this, &game_state);
-    staff_events.daily_processing();
-    pending_staff_events_ = staff_events.take_pending_dialogs();
-  }
-
   if (!wants_open_ || forced_days_remaining_ > 0) {
     stats_.end_of_day(0);
     process_daily_reputation_deltas();
@@ -1528,6 +1467,72 @@ Popularity Restaurant::calculate_menu_popularity(
 
 Popularity Restaurant::calculate_furniture_appeal_popularity() const {
   return economy_.calculate_furniture_appeal_popularity(*this);
+}
+
+void Restaurant::advance_staff_absence(GameState& game_state,
+                                       const std::vector<Staff*>& away) {
+  const auto* owner = game_state.restaurant_owner(*this);
+
+  auto master_milestone = [](core::character::JobRole job) {
+    switch (job) {
+    case core::character::JobRole::WAITER:
+      return core::events::MilestoneId::FullyQualifiedWaiter;
+    case core::character::JobRole::MANAGER:
+      return core::events::MilestoneId::ManagerIsExpertInBusinessStudies;
+    case core::character::JobRole::CHEF:
+    case core::character::JobRole::NONE:
+      break;
+    }
+    return core::events::MilestoneId::FullyTrainedMasterchef;
+  };
+
+  for (Staff* staff : away) {
+    staff->tick_days_away();
+
+    if (staff->on_course() && staff->time_until_back() == 0) {
+      const auto& ch = staff->character();
+      CourseResult res = staff->complete_course();
+      game_state.status().post(StatusMsg{
+          .payload = compat::format(
+              "{} {} has {} been on the {} training course.", ch.first_name(),
+              ch.last_name(), res.success ? "successfully" : "not",
+              res.course_name),
+          .severity = StatusSeverity::Info,
+          .scope = StatusScope::Restaurant,
+      });
+      if (res.mastered && owner) {
+        game_state.record_milestone(master_milestone(res.job), owner->id());
+      }
+    }
+  }
+}
+
+std::vector<core::restaurant::StaffEventData>
+Restaurant::start_staff_day(GameState& game_state) {
+  for_each_staff([](Staff& s) {
+    s.late(false);
+    s.stole_money(false);
+    s.wants_to_quit(false);
+    s.demands_raise(false);
+  });
+
+  std::vector<Staff*> away;
+  for_each_staff([&away](Staff& s) {
+    if (s.is_away()) {
+      away.push_back(&s);
+    }
+  });
+
+  std::vector<core::restaurant::StaffEventData> to_answer;
+  const auto* owner = game_state.restaurant_owner(*this);
+  if (owner && owner->is_human_controlled()) {
+    core::restaurant::StaffEvents staff_events(this, &game_state);
+    staff_events.daily_processing();
+    to_answer = staff_events.take_pending_dialogs();
+  }
+
+  advance_staff_absence(game_state, away);
+  return to_answer;
 }
 
 void Restaurant::start_of_day(GameState& game_state) {

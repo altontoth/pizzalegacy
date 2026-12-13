@@ -780,8 +780,8 @@ RestaurantNumberMap load_restaurants(const LegacySave& save, GameState& state,
 }
 
 // The original starts the day again for the current player's restaurants when
-// a save is loaded: stock spoils once more and the manager makes the calls the
-// save doesn't keep.
+// a save is loaded: stock spoils once more, the manager makes the calls the
+// save doesn't keep and the staff events are rolled.
 void rederive_day_start(GameState& state) {
   auto* player = state.active_player();
   auto* city = state.active_city();
@@ -790,7 +790,7 @@ void rederive_day_start(GameState& state) {
   }
   for (Restaurant* restaurant :
        state.restaurants_in_city(player->id(), city->id())) {
-    restaurant->start_of_day(state);
+    state.turn().start_restaurant_day(*restaurant);
   }
 }
 

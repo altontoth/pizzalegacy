@@ -58,6 +58,8 @@ public:
   // calendar day; also called by GameState when a city becomes active.
   void run_city_start_of_day(City& city);
 
+  void start_restaurant_day(Restaurant& restaurant);
+
   using CityDayFlags = std::array<bool, NUMBER_OF_CITIES>;
   [[nodiscard]] const CityDayFlags& city_start_of_day_flags() const {
     return city_start_of_day_ran_;
@@ -109,7 +111,6 @@ public:
   // 9:00 and 13:50, as in the original.
   static int roll_inspection_block();
 
-  // Staff event dialogs deferred from EOD to the next day.
   struct DeferredStaffEvent {
     core::restaurant::StaffEventData event;
     core::RestaurantId restaurant_id;

@@ -37,6 +37,7 @@
 #include <cstdio>
 #include <fstream>
 #include <iterator>
+#include <magic_enum/magic_enum.hpp>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -1127,16 +1128,17 @@ play out.
 static CommandDef make_game_turn_queue() {
   return CommandDef{
       .name = "queue",
-      .description = "List the mayor's and police's queued calls",
+      .description = "List the queued calls and staff events",
       .help_text = R"(Usage: game turn queue
 
 Lists the mayor's and police's deferred calls in the order they were queued,
-with the player each one belongs to.
+with the player each one belongs to, then the staff events waiting to be shown.
 )",
       .handler = [](const CommandContext& ctx) -> CommandResult {
         using Kind = TurnOrchestrator::DeferredCall::Kind;
         const auto& queued = ctx.state.turn().deferred_calls();
-        if (queued.empty()) {
+        const auto& staff_events = ctx.state.turn().deferred_staff_events();
+        if (queued.empty() && staff_events.empty()) {
           return CommandResult::success().add_message("Queue empty");
         }
         auto result = CommandResult::success();
@@ -1158,6 +1160,18 @@ with the player each one belongs to.
                 compat::format("player {}: depot raid", ev.player_id.value));
             break;
           }
+        }
+        for (const auto& queued_event : staff_events) {
+          const auto& ev = queued_event.event;
+          const auto* restaurant =
+              ctx.state.restaurant(queued_event.restaurant_id);
+          const auto* owner =
+              restaurant ? ctx.state.restaurant_owner(*restaurant) : nullptr;
+          result.add_message(compat::format(
+              "player {}: staff event {} at restaurant {} (role {}, slot {})",
+              owner ? owner->id().value : -1, magic_enum::enum_name(ev.type),
+              queued_event.restaurant_id.value, static_cast<int>(ev.job_role),
+              ev.slot_index));
         }
         return result;
       },
