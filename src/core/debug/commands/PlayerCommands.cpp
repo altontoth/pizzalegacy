@@ -1253,6 +1253,51 @@ Examples:
   };
 }
 
+static CommandDef make_player_arrive() {
+  return CommandDef{
+      .name = "arrive",
+      .description = "Apply what flying to a city does to a player",
+      .help_text = R"(Usage: player arrive <city_id> [player_id]
+
+Applies the arrival a flight makes: the daily profit history is zeroed on a
+first visit and filled from the city's weekly profit on a return, and the trip
+may cost energy. No fare is charged and the active city stays the same.
+
+Examples:
+  player arrive 3          # Active player arrives in city 3
+)",
+      .args =
+          {
+              ArgSpec{
+                  .name = "city_id",
+                  .type = ArgType::CityId,
+                  .optional = false,
+                  .default_provider = DefaultProvider::None,
+                  .description = "City ID",
+                  .min_value = 0,
+                  .max_value = NUMBER_OF_CITIES - 1,
+              },
+              active_player_arg(),
+          },
+      .handler = [](const CommandContext& ctx) -> CommandResult {
+        auto player_id = ctx.player_id(1);
+        auto city_id = ctx.city_id(0);
+
+        auto* player = ctx.state.player(player_id);
+        if (!player) {
+          return CommandResult::error(
+              compat::format("Player {} not found", player_id.value));
+        }
+
+        player->on_city_travel(
+            city_id, ctx.state.time().current_date().week_day_index());
+
+        return CommandResult::success().add_message(compat::format(
+            "{} arrived in city {}", player->name(), city_id.value));
+      },
+  };
+}
+
 CommandDef make_player_commands() {
   return CommandDef{
       .name = "player",
@@ -1261,7 +1306,7 @@ CommandDef make_player_commands() {
       .help_text =
           "Manage player state: info, active, money, inventory, "
           "recipes, weapon_profit, competition, campaigns, balance, loan, "
-          "ad_effectiveness, holiday, startofday, jail",
+          "ad_effectiveness, holiday, startofday, jail, arrive",
   }
       .add_subcommand(make_player_info())
       .add_subcommand(make_player_active())
@@ -1276,7 +1321,8 @@ CommandDef make_player_commands() {
       .add_subcommand(make_player_ad_effectiveness())
       .add_subcommand(make_player_holiday())
       .add_subcommand(make_player_startofday())
-      .add_subcommand(make_player_jail());
+      .add_subcommand(make_player_jail())
+      .add_subcommand(make_player_arrive());
 }
 
 } // namespace debug::commands

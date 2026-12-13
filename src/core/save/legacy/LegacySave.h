@@ -692,6 +692,9 @@ struct LegacySave {
   }
 
   int current_city() const { return session_byte(SESSION_CURRENT_CITY); }
+  int daily_profit_days() const {
+    return session_byte(SESSION_DAILY_PROFIT_DAYS);
+  }
   // The liquidity slot the next end of week writes, from 1 up to 49.
   int liquidity_week() const { return session_byte(SESSION_LIQUIDITY_WEEK); }
   int current_player() const { return session_byte(SESSION_CURRENT_PLAYER); }
@@ -869,6 +872,7 @@ private:
   static constexpr int SESSION_VISITED_CITIES = 33;
   static constexpr int SESSION_CURRENT_PLAYER = 54;
   static constexpr int SESSION_DIFFICULTY = 55;
+  static constexpr int SESSION_DAILY_PROFIT_DAYS = 58;
   static constexpr int SESSION_LIQUIDITY_WEEK = 59;
   static constexpr int SESSION_CITY_FILE_SIZES = 61;
   static constexpr std::size_t QUEUED_CALL_SIZE = 6;

@@ -1580,10 +1580,8 @@ void apply_player_finances(const LegacySave& save, int slot, Player& player) {
   // The books are set from the save once everything else is loaded.
   player.financials().ledger() = Ledger{};
 
-  const auto daily_profits = save.daily_profit_history(slot);
-  player.financials().set_daily_profit_history(
-      daily_profits, std::min(days_since_game_start(save),
-                              static_cast<int>(daily_profits.size())));
+  player.financials().set_daily_profit_history(save.daily_profit_history(slot),
+                                               save.daily_profit_days());
   player.financials().set_liquidity(save.liquidity(slot),
                                     liquidity_weeks(save));
 }

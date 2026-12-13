@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
+#include <span>
 
 #include "engine/Math.h"
 
@@ -26,4 +27,20 @@ template <typename It> int compute_scale(It begin, It end, int max_height) {
   int64_t raw_scale = (max_value + max_height - 1) / max_height;
 
   return static_cast<int>(math::round_up_power10(raw_scale));
+}
+
+inline int64_t bar_chart_divisor(std::span<const int64_t> values,
+                                 int64_t min_divisor) {
+  constexpr int64_t gain_rescale_units = 100;
+  constexpr int64_t loss_rescale_units = 40;
+
+  int64_t divisor = min_divisor;
+  for (int64_t value : values) {
+    while (value / divisor > gain_rescale_units ||
+           value / divisor < -loss_rescale_units) {
+      divisor *= 10;
+    }
+  }
+
+  return divisor;
 }

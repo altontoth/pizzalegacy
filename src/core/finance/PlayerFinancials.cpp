@@ -109,13 +109,11 @@ void PlayerFinancials::arrive_in_city(core::CityId city, bool first_visit,
                                       int week_day) {
   if (first_visit) {
     daily_profit_history_ = {};
-    daily_profit_days_ = 0;
     days_present_.at(city.value) = week_day;
   }
   else {
     daily_profit_history_.fill(weekly_city_profit_.at(city.value) /
                                days_per_week);
-    daily_profit_days_ = daily_profit_days_max;
   }
 }
 
