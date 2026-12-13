@@ -28,7 +28,7 @@ public:
   bool advance_line_choice(MafiaLine) override;
   bool advance_proposal(bool) override;
   bool has_ended() const override;
-  bool back_allowed() const override;
+  BackAction back_action() const override;
 
 private:
   static MafiaLine compute_start_line(GameState& state, const Actor*,
@@ -52,6 +52,4 @@ private:
   std::optional<MafiaLine> tip_reveal_;
   std::string tip_opener_text_;
   std::string tip_result_text_;
-  mutable bool game_over_pending_ = false;
-  mutable bool star_message_pending_ = false;
 };

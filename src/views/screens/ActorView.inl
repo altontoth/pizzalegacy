@@ -67,13 +67,20 @@ ActorView<LineEnum>::ActorView(
                              if (conversation_->is_terminal()) {
                                end_conversation();
                              }
-                             else if (conversation_->back_allowed()) {
-                               state.ui().pop();
-                             }
                              else {
-                               // If back is not allowed just treat it like
-                               // clicking anywhere else
-                               conversation_->advance();
+                               switch (conversation_->back_action()) {
+                               case BackAction::Leave:
+                                 state.ui().pop();
+                                 break;
+                               case BackAction::Advance:
+                                 conversation_->advance();
+                                 break;
+                               case BackAction::End:
+                                 end_conversation();
+                                 break;
+                               case BackAction::Ignore:
+                                 break;
+                               }
                              }
                            });
 

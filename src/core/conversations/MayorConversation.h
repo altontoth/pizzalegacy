@@ -38,6 +38,7 @@ public:
   bool advance_line_choice(MayorLine) override;
   bool advance_proposal(bool) override;
   bool has_ended() const override;
+  BackAction back_action() const override { return BackAction::End; }
 
 private:
   static MayorLine compute_start_line(const GameState& state, const Actor*,

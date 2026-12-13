@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <magic_enum/magic_enum.hpp>
+#include <optional>
 
 #include "core/GameTypes.h"
 #include "core/character/Actor.h"
@@ -85,6 +86,31 @@ BuildingPick pick_random_building(const City* city,
           .description = compat::format("{} in {}", bname, dist_name)};
 }
 
+std::optional<core::events::MilestoneId>
+first_job_milestone(MafiaMissionType type) {
+  switch (type) {
+  case MafiaMissionType::Weapon:
+    return core::events::MilestoneId::CompletedFirstArmsDeal;
+  case MafiaMissionType::Laundering:
+    return core::events::MilestoneId::SuccessfullyLaunderedMoney;
+  case MafiaMissionType::Investment:
+    return core::events::MilestoneId::FirstExperienceShadyShareDealing;
+  case MafiaMissionType::Package:
+    return core::events::MilestoneId::CompletedFirstCourierService;
+  default:
+    return std::nullopt;
+  }
+}
+
+void killed_by_mafia(GameState& state) {
+  const auto player_id = state.active_player()->id();
+  state.deliver_milestone(
+      core::events::MilestoneId::CoolVinnieAndBigLuigiTakeYouForABath,
+      [&state, player_id]() {
+        state.eliminate_player(player_id, GameOverCause::KilledByMafia);
+      });
+}
+
 } // anonymous namespace
 
 MafiaConversation::MafiaConversation(
@@ -150,36 +176,23 @@ void MafiaConversation::apply_npc_effects(GameState& state, MafiaMode mm) {
   case MafiaMode::MissionDeadlineReached: {
     auto& mission = player->mafia_state().active_mission;
     if (mission && mission->completed) {
+      constexpr int paid_job_multiplier = 2;
+      int score = mission->type_number() * mission->risk_pct;
+      if (!mission->lost_stake()) {
+        score *= paid_job_multiplier;
+      }
       if (mission->reward.cents > 0) {
         player->financials().spend_cash(date, MonthlyCategory::Missions,
                                         -mission->reward);
       }
-      state.adjust_underworld_score(*player, 20);
+      state.adjust_underworld_score(*player, score);
       auto mission_type = mission->mission_type;
       player->mafia_state().active_mission = std::nullopt;
 
-      on_end_ = [this, mission_type]() {
-        switch (mission_type) {
-        case MafiaMissionType::Weapon:
-          state_.deliver_milestone(
-              core::events::MilestoneId::CompletedFirstArmsDeal);
-          break;
-        case MafiaMissionType::Laundering:
-          state_.deliver_milestone(
-              core::events::MilestoneId::SuccessfullyLaunderedMoney);
-          break;
-        case MafiaMissionType::Investment:
-          state_.deliver_milestone(
-              core::events::MilestoneId::FirstExperienceShadyShareDealing);
-          break;
-        case MafiaMissionType::Package:
-          state_.deliver_milestone(
-              core::events::MilestoneId::CompletedFirstCourierService);
-          break;
-        default:
-          break;
-        }
-      };
+      if (const auto milestone = first_job_milestone(mission_type)) {
+        state.record_milestone(*milestone, player->id());
+      }
+      on_end_ = [&state]() { state.process_pending_milestones(); };
     }
     break;
   }
@@ -188,17 +201,26 @@ void MafiaConversation::apply_npc_effects(GameState& state, MafiaMode mm) {
     if (!mission) {
       break;
     }
-    if (mission->mission_type == MafiaMissionType::Laundering) {
-      player->mafia_state().active_mission = std::nullopt;
-      game_over_pending_ = true;
+    constexpr int penalty_per_type_and_rank = 80;
+    const int type_number = mission->type_number();
+    const int rank = social_rank(player->social_status().underworld_score(),
+                                 state.difficulty_level());
+    state.adjust_underworld_score(*player, -penalty_per_type_and_rank *
+                                               type_number * rank);
+    const bool laundering =
+        mission->mission_type == MafiaMissionType::Laundering;
+    player->mafia_state().active_mission = std::nullopt;
+    if (laundering) {
+      on_end_ = [&state]() { killed_by_mafia(state); };
     }
     else {
       auto& ch = player->character();
-      ch.health(ch.health() / 2);
-      ch.energy(ch.energy() / 2);
-      state.adjust_underworld_score(*player, -30);
-      player->mafia_state().active_mission = std::nullopt;
-      star_message_pending_ = true;
+      ch.health((ch.health() + 1) / 2);
+      ch.energy((ch.energy() + 1) / 2);
+      state.record_milestone(
+          core::events::MilestoneId::YouSeeStarsAndHearPlentyOfBirdSong,
+          player->id());
+      on_end_ = [&state]() { state.process_pending_milestones(); };
     }
     break;
   }
@@ -211,7 +233,7 @@ void MafiaConversation::apply_npc_effects(GameState& state, MafiaMode mm) {
     }
     else if (loan) {
       player->mafia_state().loan = std::nullopt;
-      game_over_pending_ = true;
+      on_end_ = [&state]() { killed_by_mafia(state); };
     }
     break;
   }
@@ -517,7 +539,9 @@ bool MafiaConversation::advance_proposal(bool agree) {
       current_line(MafiaLine::WE_EXPECT_YOU_TO_CARRY_OUT_ORDERS_TO_THE_LETTER);
     }
     else {
-      state_.adjust_underworld_score(*player, -5);
+      constexpr int decline_penalty_per_type = 10;
+      state_.adjust_underworld_score(
+          *player, -decline_penalty_per_type * pending_mission_->type_number());
       pending_mission_ = std::nullopt;
       current_line(MafiaLine::LOOKING_FOR_JOB_ON_THE_SIDE);
     }
@@ -640,8 +664,8 @@ std::vector<ConversationLine<MafiaLine>> MafiaConversation::lines() const {
         break;
       }
       case MafiaMissionType::Laundering: {
-        auto deadline_dt = format_datetime_before(m.deadline, m.deadline_hour,
-                                                  m.deadline_minute);
+        auto deadline_dt = format_datetime_before(
+            m.deadline.date, m.deadline.hour, m.deadline.minute);
         desc = compat::format(
             "You will now receive {} from us. Divide the money equally "
             "among the following accounts {}: {}, {}, {}, {}",
@@ -806,37 +830,7 @@ std::vector<ConversationLine<MafiaLine>> MafiaConversation::lines() const {
   return {};
 }
 
-bool MafiaConversation::has_ended() const {
-  switch (current_line_) {
-  case MafiaLine::THANKS_YOULL_BE_HEARING_FROM_US:
-  case MafiaLine::OK_YOURE_IN_LUCK_THIS_TIME:
-  case MafiaLine::PLAYING_BIG_HERO_HUH:
-  case MafiaLine::YOU_CARRIED_OUR_MISSION_TO_SATISFACTION:
-  case MafiaLine::YOU_RAT_YOU_HAVENT_CARRIED_OUT_MISSION:
-  case MafiaLine::OK_TODAY_IS_PAY_DAY:
-  case MafiaLine::I_HOPE_YOU_HAVENT_FORGOTTEN_THE_THREE_MONTHS_ARE_UP:
-  case MafiaLine::WE_EXPECT_YOU_TO_CARRY_OUT_ORDERS_TO_THE_LETTER:
-    if (game_over_pending_) {
-      game_over_pending_ = false;
-      auto* player = state_.active_player();
-      state_.record_milestone(
-          core::events::MilestoneId::CoolVinnieAndBigLuigiTakeYouForABath,
-          player->id());
-      state_.ui().push<GameOverState>(player->id(),
-                                      GameOverCause::KilledByMafia);
-    }
-    if (star_message_pending_) {
-      star_message_pending_ = false;
-      auto* player = state_.active_player();
-      state_.record_milestone(
-          core::events::MilestoneId::YouSeeStarsAndHearPlentyOfBirdSong,
-          player->id());
-    }
-    return true;
-  default:
-    return false;
-  }
-}
+bool MafiaConversation::has_ended() const { return false; }
 
 MafiaLine MafiaConversation::compute_start_line(
     GameState& state, const Actor* /* actor */, MafiaMode mode,
@@ -862,8 +856,8 @@ MafiaLine MafiaConversation::compute_start_line(
   case MafiaMode::MissionDeadlineReached: {
     auto& mission = player->mafia_state().active_mission;
     if (mission && mission->mission_type == MafiaMissionType::Investment) {
-      return mission->reward.cents > 0 ? MafiaLine::THE_BUSINESS_WAS_SUCCESSFUL
-                                       : MafiaLine::INVESTMENT_FAILED;
+      return mission->lost_stake() ? MafiaLine::INVESTMENT_FAILED
+                                   : MafiaLine::THE_BUSINESS_WAS_SUCCESSFUL;
     }
     return MafiaLine::YOU_CARRIED_OUR_MISSION_TO_SATISFACTION;
   }
@@ -903,24 +897,15 @@ std::optional<MafiaMission> MafiaConversation::generate_mission(int rank) {
   mission.risk_pct = rand_max_n((difficulty * 10) + 10) + 5;
 
   // The first 72 time blocks are available for missions (0:00 to 11:50).
-  // Pickup: 1-4 days from today
-  int pickup_days = 1 + rand_max_n(4);
-  auto pickup_date = date.add_days(pickup_days);
-  int pickup_slot = rand_max_n(72);
-  int pickup_hour = pickup_slot / 6;
-  int pickup_minute = (pickup_slot % 6) * 10;
+  auto first_date = date.add_days(1 + rand_max_n(3));
+  int first_slot = rand_max_n(72);
+  int first_hour = first_slot / 6;
+  int first_minute = (first_slot % 6) * 10;
 
-  // Delivery: 1-3 days after pickup
-  int delivery_days = pickup_days + 1 + rand_max_n(3);
-  auto delivery_date = date.add_days(delivery_days);
-
-  // Original fails when the deadline would cross the year boundary
-  if (delivery_date.year() != date.year()) {
+  // Original fails when a date would cross the year boundary
+  if (first_date.year() != date.year()) {
     return std::nullopt;
   }
-  int delivery_slot = rand_max_n(72);
-  int delivery_hour = delivery_slot / 6;
-  int delivery_minute = (delivery_slot % 6) * 10;
 
   switch (type) {
   case 1: {
@@ -941,19 +926,23 @@ std::optional<MafiaMission> MafiaConversation::generate_mission(int rank) {
     mission.dropoff.description = dest.description;
     mission.dropoff.tile_index = dest.tile_index;
 
-    mission.pickup.date = pickup_date;
-    mission.pickup.hour = pickup_hour;
-    mission.pickup.minute = pickup_minute;
+    mission.pickup.date = first_date;
+    mission.pickup.hour = first_hour;
+    mission.pickup.minute = first_minute;
 
-    mission.dropoff.date = delivery_date;
-    mission.dropoff.hour = delivery_hour;
-    mission.dropoff.minute = delivery_minute;
+    auto dropoff_date = first_date.add_days(1 + rand_max_n(2));
+    if (dropoff_date.year() != date.year()) {
+      return std::nullopt;
+    }
+    int dropoff_slot = rand_max_n(72);
+    mission.dropoff.date = dropoff_date;
+    mission.dropoff.hour = dropoff_slot / 6;
+    mission.dropoff.minute = (dropoff_slot % 6) * 10;
 
     int reward_raw = (rand_max_n(60) + 60) * (mission.risk_pct + 5);
     mission.reward = Money::from_dollars(reward_raw);
 
     mission.active = true;
-    mission.deadline = delivery_date;
     break;
   }
   case 3: {
@@ -967,9 +956,9 @@ std::optional<MafiaMission> MafiaConversation::generate_mission(int rank) {
     auto dest = pick_random_building(city);
     mission.dropoff.description = dest.description;
     mission.dropoff.tile_index = dest.tile_index;
-    mission.dropoff.date = delivery_date;
-    mission.dropoff.hour = delivery_hour;
-    mission.dropoff.minute = delivery_minute;
+    mission.dropoff.date = first_date;
+    mission.dropoff.hour = first_hour;
+    mission.dropoff.minute = first_minute;
 
     // Paid at the going rate for the weapon asked for, in the city the job was
     // offered in. The per-unit price is truncated before the quantity applies.
@@ -978,8 +967,6 @@ std::optional<MafiaMission> MafiaConversation::generate_mission(int rank) {
          ((mission.risk_pct * 2) + (rand_max_n(80) + 80)) / 100)
             .truncated_to_dollars();
     mission.reward = unit_price * mission.quantity;
-
-    mission.deadline = delivery_date;
     break;
   }
   case 4: {
@@ -993,10 +980,9 @@ std::optional<MafiaMission> MafiaConversation::generate_mission(int rank) {
       mission.bank_accounts[i] = rand_max_n(900'000) + 100'000;
     }
 
-    // Deadline uses the generic delivery date
-    mission.deadline = delivery_date;
-    mission.deadline_hour = delivery_hour;
-    mission.deadline_minute = delivery_minute;
+    mission.deadline.date = first_date;
+    mission.deadline.hour = first_hour;
+    mission.deadline.minute = first_minute;
 
     int reward_raw =
         static_cast<int>((static_cast<int64_t>(amount_10k) * 10'000 *
@@ -1033,7 +1019,9 @@ std::optional<MafiaMission> MafiaConversation::generate_mission(int rank) {
     mission.reward =
         rand_percentage_chance(mission.risk_pct) ? 0_usd : mission.profit;
     mission.completed = true;
-    mission.deadline = delivery_date;
+    mission.deadline.date = first_date;
+    mission.deadline.hour = first_hour;
+    mission.deadline.minute = first_minute;
     break;
   }
   default:
@@ -1044,16 +1032,14 @@ std::optional<MafiaMission> MafiaConversation::generate_mission(int rank) {
   return mission;
 }
 
-bool MafiaConversation::back_allowed() const {
+BackAction MafiaConversation::back_action() const {
   switch (current_line_) {
   case MafiaLine::NICE_PLACE_YOU_GOT_HERE:
   case MafiaLine::HERE_WE_ARE_AGAIN_WE_WANT_THE_USUAL:
-  case MafiaLine::PLAYING_BIG_HERO_HUH:
-  case MafiaLine::OK_TODAY_IS_PAY_DAY:
-  case MafiaLine::I_HOPE_YOU_HAVENT_FORGOTTEN_THE_THREE_MONTHS_ARE_UP:
-    return false;
+  case MafiaLine::MISSION_OFFER:
+  case MafiaLine::MISSION_RISK_ACCEPT:
+    return BackAction::Ignore;
   default:
-    return true;
-    break;
+    return BackAction::Leave;
   }
 }

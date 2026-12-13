@@ -472,6 +472,11 @@ bool Player::complete_mafia_dropoff(const GameDate& date) {
   return true;
 }
 
+void Player::collect_mafia_package() {
+  assert(mafia_state_.active_mission);
+  mafia_state_.active_mission->pickup_done = true;
+}
+
 int Player::buy_weapons(const GameDate& date, core::item::Item id, int qty,
                         Money price_per) {
   const int added = inventory_.add(id, qty);

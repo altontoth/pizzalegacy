@@ -29,7 +29,9 @@ public:
   bool advance_line_choice(PoliceLine choice) override;
   bool advance_proposal(bool agree) override;
   bool has_ended() const override;
-  bool back_allowed() const override { return !arrest_reason_.has_value(); }
+  BackAction back_action() const override {
+    return arrest_reason_ ? BackAction::Advance : BackAction::Leave;
+  }
 
   struct MayorTip {
     std::string restaurant;

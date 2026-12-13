@@ -140,6 +140,7 @@ public:
   void use_weapon(const GameDate& date, core::item::Item id, int qty = 1);
 
   [[nodiscard]] bool complete_mafia_dropoff(const GameDate& date);
+  void collect_mafia_package();
   core::food::PlayerRecipes& recipes() { return recipes_; };
   const core::food::PlayerRecipes& recipes() const { return recipes_; };
 

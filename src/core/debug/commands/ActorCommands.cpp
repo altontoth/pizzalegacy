@@ -15,6 +15,8 @@
 #include "core/city/CityNames.h"
 #include "core/conversations/BankConversation.h"
 #include "core/conversations/BankLine.h"
+#include "core/conversations/MafiaConversation.h"
+#include "core/conversations/MafiaLine.h"
 #include "core/conversations/PoliceConversation.h"
 #include "core/debug/command/CommonArgs.h"
 #include "core/item/Item.h"
@@ -25,7 +27,11 @@
 #include "engine/FormatCompat.h"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
+#include <string>
+#include <utility>
+#include <vector>
 
 using namespace debug::command;
 
@@ -147,18 +153,12 @@ Example:
         if (!city) {
           return CommandResult::error("No active city");
         }
-        auto mafia_actors = city->actors(ActorType::MAFIA);
-        if (mafia_actors.empty()) {
+        if (city->actors(ActorType::MAFIA).empty()) {
           return CommandResult::error("No mafia actor in this city");
         }
 
-        // The call comes from the clan that made the loan.
-        int clan = std::clamp(player->mafia_state().loan->clan, 0,
-                              static_cast<int>(mafia_actors.size()) - 1);
-        ctx.state.ui().push<MafiaState>(
-            MafiaState{.id = mafia_actors[clan]->id(),
-                       .mode = MafiaMode::LoanRepaymentDue,
-                       .restaurant_id = std::nullopt});
+        ctx.state.push_mafia_call(player->mafia_state().loan->clan,
+                                  MafiaMode::LoanRepaymentDue);
         return CommandResult::success().add_message(
             "Triggered mafia loan repayment");
       },
@@ -186,18 +186,12 @@ Example:
         if (!city) {
           return CommandResult::error("No active city");
         }
-        auto mafia_actors = city->actors(ActorType::MAFIA);
-        if (mafia_actors.empty()) {
+        if (city->actors(ActorType::MAFIA).empty()) {
           return CommandResult::error("No mafia actor in this city");
         }
 
-        // The call comes from the clan that set the mission.
-        int clan = std::clamp(player->mafia_state().active_mission->clan, 0,
-                              static_cast<int>(mafia_actors.size()) - 1);
-        ctx.state.ui().push<MafiaState>(
-            MafiaState{.id = mafia_actors[clan]->id(),
-                       .mode = MafiaMode::MissionOverdue,
-                       .restaurant_id = std::nullopt});
+        ctx.state.push_mafia_call(player->mafia_state().active_mission->clan,
+                                  MafiaMode::MissionOverdue);
         return CommandResult::success().add_message(
             "Triggered mafia mission overdue");
       },
@@ -246,9 +240,11 @@ Example:
               "Mission: type={} active={} risk={}% reward={} busted={}",
               mission_type_name(m.mission_type), m.active, m.risk_pct, m.reward,
               m.busted));
+          const auto& judged = m.*m.judged_location();
           result.add_message(compat::format(
-              "  deadline={} {}:{:02} completed={}", m.deadline.to_string(),
-              m.deadline_hour, m.deadline_minute, m.completed));
+              "  judged by {} {}:{:02} completed={} pickup_done={}",
+              judged.date.to_string(), judged.hour, judged.minute, m.completed,
+              m.pickup_done));
           result.add_message(
               compat::format("  pickup: {}", location_info(m.pickup, city)));
           result.add_message(
@@ -442,14 +438,18 @@ Examples:
 static CommandDef make_mafia_set_deadline() {
   return CommandDef{
       .name = "set-deadline",
-      .description = "Set the mission deadline to N days from now",
-      .help_text = R"(Usage: actor mafia set-deadline <days>
+      .description = "Set the date and time the mission is judged by",
+      .help_text =
+          R"(Usage: actor mafia set-deadline <days> [hour] [minute]
 
-Sets the active mission deadline to N days from the current game date.
+Sets the time the active mission is judged by to N days from the current game
+date: the pickup of a package not yet collected, the dropoff of a collected
+package or a weapon job, the deadline of anything else. If hour/minute are
+omitted, the time already there stays.
 
 Examples:
-  actor mafia set-deadline 1   # Due tomorrow
-  actor mafia set-deadline 7   # Due in a week
+  actor mafia set-deadline 1        # Due tomorrow
+  actor mafia set-deadline 0 12 0   # Due today at 12:00
 )",
       .args =
           {
@@ -460,6 +460,24 @@ Examples:
                   .default_provider = DefaultProvider::None,
                   .description = "Days from now",
               },
+              ArgSpec{
+                  .name = "hour",
+                  .type = ArgType::Int,
+                  .optional = true,
+                  .default_provider = DefaultProvider::None,
+                  .description = "Hour (0-23), default: unchanged",
+                  .min_value = 0,
+                  .max_value = 23,
+              },
+              ArgSpec{
+                  .name = "minute",
+                  .type = ArgType::Int,
+                  .optional = true,
+                  .default_provider = DefaultProvider::None,
+                  .description = "Minute (0-59), default: unchanged",
+                  .min_value = 0,
+                  .max_value = 59,
+              },
           },
       .handler = [](const CommandContext& ctx) -> CommandResult {
         auto* player = ctx.state.active_player();
@@ -468,10 +486,17 @@ Examples:
         }
         int days = static_cast<int>(ctx.int_arg(0));
         auto& m = *player->mafia_state().active_mission;
-        m.deadline = ctx.state.time().current_date().add_days(days);
+        auto& judged = m.*m.judged_location();
+        judged.date = ctx.state.time().current_date().add_days(days);
+        if (ctx.has_arg(1)) {
+          judged.hour = static_cast<int>(ctx.int_arg(1));
+        }
+        if (ctx.has_arg(2)) {
+          judged.minute = static_cast<int>(ctx.int_arg(2));
+        }
         return CommandResult::success().add_message(compat::format(
-            "Deadline set to {} {}:{:02}", m.deadline.to_string(),
-            m.deadline_hour, m.deadline_minute));
+            "Deadline set to {} {}:{:02}", judged.date.to_string(), judged.hour,
+            judged.minute));
       },
   };
 }
@@ -483,8 +508,8 @@ static CommandDef make_mafia_dropoff() {
       .help_text = R"(Usage: mafia dropoff
 
 Completes a package or weapon mission wherever and whenever, skipping the
-police bust. A weapon mission fails unless the player carries enough of the
-weapon.
+police bust, and puts the mafia's call on screen. A weapon mission fails unless
+the player carries enough of the weapon.
 
 Example:
   mafia dropoff
@@ -505,7 +530,185 @@ Example:
         if (!player->complete_mafia_dropoff(ctx.state.time().current_date())) {
           return CommandResult::error("Player carries too few weapons");
         }
+        ctx.state.push_mafia_call(mission.clan,
+                                  MafiaMode::MissionDeadlineReached);
         return CommandResult::success().add_message("Mission completed");
+      },
+  };
+}
+
+static CommandDef make_mafia_pickup() {
+  return CommandDef{
+      .name = "pickup",
+      .description = "Collect the active package mission's package",
+      .help_text = R"(Usage: mafia pickup
+
+Marks the package as collected, wherever and whenever.
+
+Example:
+  mafia pickup
+)",
+      .handler = [](const CommandContext& ctx) -> CommandResult {
+        auto* player = ctx.state.active_player();
+        if (!player || !player->mafia_state().active_mission.has_value()) {
+          return CommandResult::error("Player has no active mafia mission");
+        }
+        if (player->mafia_state().active_mission->mission_type !=
+            MafiaMissionType::Package) {
+          return CommandResult::error("Mission has no pickup");
+        }
+        player->collect_mafia_package();
+        return CommandResult::success().add_message("Package collected");
+      },
+  };
+}
+
+static CommandDef make_mafia_give_mission() {
+  struct GivenType {
+    const char* name;
+    MafiaMissionType type;
+  };
+  static constexpr std::array<GivenType, 4> given_types{{
+      {"package", MafiaMissionType::Package},
+      {"weapon", MafiaMissionType::Weapon},
+      {"laundering", MafiaMissionType::Laundering},
+      {"investment", MafiaMissionType::Investment},
+  }};
+  std::vector<std::string> names;
+  for (const auto& given : given_types) {
+    names.emplace_back(given.name);
+  }
+
+  return CommandDef{
+      .name = "give-mission",
+      .description = "Give the player a bare mafia mission of the given type",
+      .help_text = R"(Usage: mafia give-mission <type> [risk] [reward]
+
+Replaces the player's mafia mission with an empty one of the given type, with
+clan 0 of the active city as its source. A weapon job asks for one flame
+thrower. An investment is already decided: it pays the reward, or loses the
+stake if the reward is 0.
+
+Example:
+  mafia give-mission laundering
+  mafia give-mission package 10 5000
+)",
+      .args =
+          {
+              ArgSpec{
+                  .name = "type",
+                  .type = ArgType::String,
+                  .optional = false,
+                  .description = "Mission type",
+                  .allowed_values = std::move(names),
+              },
+              ArgSpec{
+                  .name = "risk",
+                  .type = ArgType::Int,
+                  .optional = true,
+                  .default_provider = DefaultProvider::None,
+                  .description = "Risk in percent, default: 0",
+                  .min_value = 0,
+                  .max_value = 100,
+              },
+              ArgSpec{
+                  .name = "reward",
+                  .type = ArgType::Money,
+                  .optional = true,
+                  .default_provider = DefaultProvider::None,
+                  .description = "Reward in dollars, default: 0",
+              },
+          },
+      .handler = [](const CommandContext& ctx) -> CommandResult {
+        auto* player = ctx.state.active_player();
+        auto* city = ctx.state.active_city();
+        if (!player || !city) {
+          return CommandResult::error("No active player or city");
+        }
+        const auto type_str = ctx.string_arg(0);
+        const auto& given =
+            *std::ranges::find_if(given_types, [&](const GivenType& g) {
+              return type_str == g.name;
+            });
+        MafiaMission mission;
+        mission.mission_type = given.type;
+        mission.active = true;
+        mission.city = city->id();
+        if (ctx.has_arg(1)) {
+          mission.risk_pct = static_cast<int>(ctx.int_arg(1));
+        }
+        if (ctx.has_arg(2)) {
+          mission.reward = ctx.money_arg(2);
+        }
+        if (given.type == MafiaMissionType::Weapon) {
+          mission.item_index = static_cast<int>(MafiaLine::FLAME_THROWERS);
+          mission.quantity = 1;
+        }
+        if (given.type == MafiaMissionType::Investment) {
+          mission.completed = true;
+        }
+        player->mafia_state().active_mission = mission;
+        return CommandResult::success().add_message(
+            compat::format("Gave a {} mission", given.name));
+      },
+  };
+}
+
+static CommandDef make_mafia_listen() {
+  return CommandDef{
+      .name = "listen",
+      .description = "Hear out the mafia's call and hang up",
+      .help_text = R"(Usage: mafia listen
+
+Prints everything the mafia says in the call on screen, then closes it. The
+call's effects on the player are applied as the call opens.
+
+Example:
+  mafia mission-overdue
+  mafia listen
+)",
+      .handler = [](const CommandContext& ctx) -> CommandResult {
+        auto* call = ctx.state.ui().top_as<MafiaState>();
+        auto* city = ctx.state.active_city();
+        if (!city || !call || !call->mode.has_value()) {
+          return CommandResult::error("No mafia call on screen");
+        }
+
+        MafiaConversation conversation{ctx.state, city->actor_by_id(call->id),
+                                       *call->mode, call->restaurant_id,
+                                       call->first_contact};
+        auto result = CommandResult::success();
+        while (true) {
+          const auto lines = conversation.lines();
+          if (lines.empty()) {
+            break;
+          }
+          result.add_message(lines.front().text);
+          if (lines.front().is_terminal || !conversation.advance()) {
+            break;
+          }
+        }
+
+        ctx.state.ui().pop();
+        if (conversation.on_end_) {
+          conversation.on_end_();
+        }
+        while (auto* fullscreen =
+                   ctx.state.ui().top_as<FullscreenStatusState>()) {
+          result.add_message(
+              compat::format("Fullscreen status {}",
+                             static_cast<int>(fullscreen->message_id)));
+          auto on_dismiss = std::move(fullscreen->on_dismiss);
+          ctx.state.ui().pop();
+          if (on_dismiss) {
+            on_dismiss();
+          }
+        }
+        if (ctx.state.ui().top_as<GameOverState>()) {
+          result.add_message("Game over");
+          ctx.state.ui().pop();
+        }
+        return result;
       },
   };
 }
@@ -523,8 +726,11 @@ CommandDef make_mafia_commands() {
       .add_subcommand(make_mafia_set_bust())
       .add_subcommand(make_mafia_set_pickup())
       .add_subcommand(make_mafia_set_dropoff())
+      .add_subcommand(make_mafia_pickup())
       .add_subcommand(make_mafia_dropoff())
-      .add_subcommand(make_mafia_set_deadline());
+      .add_subcommand(make_mafia_set_deadline())
+      .add_subcommand(make_mafia_give_mission())
+      .add_subcommand(make_mafia_listen());
 }
 
 constexpr int lowest_crime_code = static_cast<int>(ArrestReason::Receiving);

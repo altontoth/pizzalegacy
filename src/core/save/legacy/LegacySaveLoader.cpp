@@ -356,20 +356,18 @@ std::optional<MafiaMission> build_mafia_mission(const LegacyMafiaMission& lm,
 
   // The save has a current and a next location. Only a package uses both, for
   // the pickup and the dropoff; other missions have just the one deadline.
-  MissionLocation deadline = first;
   if (m.mission_type == MafiaMissionType::Package) {
     m.pickup = first;
     m.dropoff = location(lm.dropoff_tile, lm.dropoff_month, lm.dropoff_day,
                          lm.dropoff_block);
     m.pickup_done = lm.active_flag == 1;
-    deadline = m.dropoff;
   }
   else if (m.mission_type == MafiaMissionType::Weapon) {
     m.dropoff = first;
   }
-  m.deadline = deadline.date;
-  m.deadline_hour = deadline.hour;
-  m.deadline_minute = deadline.minute;
+  else {
+    m.deadline = first;
+  }
 
   m.city = core::CityId{lm.city};
   m.bank_accounts = lm.bank_accounts;

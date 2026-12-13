@@ -46,9 +46,6 @@ struct MafiaMission {
   bool active = false;
   int risk_pct = 0;
   Money reward{0};
-  GameDate deadline{1995, 3, 1};
-  int deadline_hour = 0;
-  int deadline_minute = 0;
   bool completed = false;
   bool pickup_done = false;
   bool busted =
@@ -68,6 +65,8 @@ struct MafiaMission {
   MissionLocation pickup;
   MissionLocation dropoff;
 
+  MissionLocation deadline;
+
   // Laundering: 4 bank account numbers and per-account completion flags
   std::array<int, 4> bank_accounts{};
   std::array<bool, 4> launder_done{};
@@ -77,6 +76,27 @@ struct MafiaMission {
 
   // Investment: profit displayed separately from reward
   Money profit{0};
+
+  MissionLocation MafiaMission::* judged_location() const {
+    if (mission_type == MafiaMissionType::Package && !pickup_done) {
+      return &MafiaMission::pickup;
+    }
+    if (mission_type == MafiaMissionType::Package ||
+        mission_type == MafiaMissionType::Weapon) {
+      return &MafiaMission::dropoff;
+    }
+    return &MafiaMission::deadline;
+  }
+
+  bool deadline_passed(const GameTime& time) const {
+    return (this->*judged_location()).has_passed(time);
+  }
+
+  int type_number() const { return static_cast<int>(mission_type) + 1; }
+
+  bool lost_stake() const {
+    return mission_type == MafiaMissionType::Investment && reward.cents == 0;
+  }
 
   core::item::Item weapon() const {
     return core::item::attack_weapon_list.at(weapon_index());
