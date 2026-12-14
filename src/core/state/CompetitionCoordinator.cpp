@@ -174,7 +174,7 @@ void CompetitionCoordinator::collect_competition_bets(
   }
 }
 
-std::optional<core::events::MilestoneId>
+std::optional<WinnerMessage>
 CompetitionCoordinator::finalize_competition_results(
     CompetitionSession& session) {
   auto& c = session;
@@ -228,7 +228,7 @@ CompetitionCoordinator::finalize_competition_results(
 
   // The event for a winning human, delivered by the caller once the results
   // screen is dismissed, don't want to spoil the results :)
-  std::optional<core::events::MilestoneId> winner_message;
+  std::optional<WinnerMessage> winner_message;
 
   // Distribute prize money and update counters
   GameDate today = gs_->time().current_date();
@@ -257,11 +257,14 @@ CompetitionCoordinator::finalize_competition_results(
       if (winner.is_human && competition_count_ < max_competition_count) {
         ++competition_count_;
         if (wins == 1) {
-          winner_message =
-              core::events::MilestoneId::FirstPriceInPizzaCompetition;
+          winner_message = WinnerMessage{
+              core::events::MilestoneId::FirstPriceInPizzaCompetition,
+              winner.player_id};
         }
         else if (wins == 10) {
-          winner_message = core::events::MilestoneId::Won10PizzaCompetitions;
+          winner_message =
+              WinnerMessage{core::events::MilestoneId::Won10PizzaCompetitions,
+                            winner.player_id};
         }
       }
     }
@@ -311,7 +314,7 @@ bool CompetitionCoordinator::run_annual_pizza_competition() {
   // before the winner is announced.
   for (int slot = 0; slot < NUMBER_OF_PLAYERS; ++slot) {
     auto* hp = gs_->players()[slot];
-    if (hp && hp->is_human_controlled()) {
+    if (hp && hp->is_human_controlled() && hp->is_in_game()) {
       session->participants.push_back(
           CompetitionParticipant{.player_id = hp->id(), .is_human = true});
     }

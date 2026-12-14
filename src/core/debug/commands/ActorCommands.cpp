@@ -689,6 +689,7 @@ Example:
           }
         }
 
+        const auto listener = ctx.state.active_player()->id();
         ctx.state.ui().pop();
         if (conversation.on_end_) {
           conversation.on_end_();
@@ -704,9 +705,8 @@ Example:
             on_dismiss();
           }
         }
-        if (ctx.state.ui().top_as<GameOverState>()) {
+        if (!ctx.state.player(listener)->is_in_game()) {
           result.add_message("Game over");
-          ctx.state.ui().pop();
         }
         return result;
       },

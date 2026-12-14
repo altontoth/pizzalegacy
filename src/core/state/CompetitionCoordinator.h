@@ -27,6 +27,11 @@ struct MonthlyCompetitionEntry {
   std::optional<int> speed_level;
 };
 
+struct WinnerMessage {
+  core::events::MilestoneId milestone;
+  core::PlayerId winner;
+};
+
 // Owns the monthly and annual pizza competition flows, split out of
 // GameState for cohesion; it works on GameState internals by design.
 class CompetitionCoordinator {
@@ -45,7 +50,7 @@ public:
   // Simulates the AI participants, determines the winner and settles the bets
   // of a monthly/challenge competition session. Returns the event to deliver
   // to a human winner once the results screen is dismissed, if any.
-  std::optional<core::events::MilestoneId>
+  std::optional<WinnerMessage>
   finalize_competition_results(CompetitionSession& session);
 
   // GameState::update() hook: advances the annual flow once its mayor

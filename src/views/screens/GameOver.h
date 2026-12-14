@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <functional>
 #include <optional>
 #include <string>
 #include "core/state/UIState.h"
@@ -22,7 +23,7 @@ public:
   void render(const RenderContext& ctx) override;
 
 private:
-  void continue_playing();
+  void return_to_game();
   void go_to_main_menu();
   void start_flow();
   void after_high_score();
@@ -32,6 +33,7 @@ private:
 
   Player& player_;
   GameOverCause cause_;
+  std::function<void()> on_done_;
   GameOverScreen screen_;
   bool popup_pending_{true};
   // Overall mission match percentage, set for GameOverCause::MissionComplete.

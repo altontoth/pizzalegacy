@@ -6,6 +6,8 @@
 
 #include "views/screens/GameOver.h"
 
+#include <utility>
+
 #include "core/character/Character.h"
 #include "core/character/Player.h"
 #include "core/events/CareerLog.h"
@@ -37,9 +39,10 @@ bool is_left_click(const views::ui::InteractionEvent& ie) {
 
 GameOver::GameOver(GameContext& context, GameState& state, GameOverState gos)
     : View(context, state), player_(*state.player(gos.player_id)),
-      cause_(gos.cause), screen_(player_.score() >= high_score_threshold
-                                     ? GameOverScreen::HighScore
-                                     : GameOverScreen::NoHighScore) {
+      cause_(gos.cause), on_done_(std::move(gos.on_done)),
+      screen_(player_.score() >= high_score_threshold
+                  ? GameOverScreen::HighScore
+                  : GameOverScreen::NoHighScore) {
 
   if (cause_ == GameOverCause::MissionComplete) {
     // The CV is frozen at this point, so computing the overall match here
@@ -125,21 +128,27 @@ void GameOver::finish_flow() {
     context_.popup->create<ConfirmPopup>("Would you like to continue playing?",
                                          [this](bool yes) {
                                            if (yes) {
-                                             continue_playing();
+                                             return_to_game();
                                            }
                                            else {
                                              go_to_main_menu();
                                            }
                                          });
   }
+  else if (state_.has_human_in_game() ||
+           state_.turn().has_pending_game_over()) {
+    return_to_game();
+  }
   else {
     go_to_main_menu();
   }
 }
 
-void GameOver::continue_playing() {
-  player_.restore_active();
+void GameOver::return_to_game() {
   state_.ui().pop();
+  if (on_done_) {
+    on_done_();
+  }
 }
 
 void GameOver::go_to_main_menu() {

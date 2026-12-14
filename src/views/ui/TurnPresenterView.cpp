@@ -56,6 +56,20 @@ void TurnPresenterView::show_winner_announcement(
   gs_.ui().push<MayorState>(std::move(*call));
 }
 
+void TurnPresenterView::show_game_over(
+    core::PlayerId player, GameOverCause cause,
+    std::optional<core::events::MilestoneId> message,
+    std::function<void()> on_done) {
+  auto push_game_over = [this, player, cause, on_done = std::move(on_done)]() {
+    gs_.ui().push<GameOverState>(player, cause, on_done);
+  };
+  if (!message) {
+    push_game_over();
+    return;
+  }
+  gs_.ui().push<FullscreenStatusState>(*message, std::move(push_game_over));
+}
+
 void TurnPresenterView::show_player_turn_card(core::PlayerId player,
                                               const GameDate& date,
                                               std::function<void()> on_closed) {

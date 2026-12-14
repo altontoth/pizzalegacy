@@ -23,6 +23,9 @@
 #include "views/ui/finance/FinanceComponents.h"
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <string>
 #include <vector>
@@ -474,21 +477,18 @@ void GlobalStats::render_month_overview_popup(
       {.layer = views::ui::InteractionLayer::Exclusive});
 }
 
-void GlobalStats::render_bar_chart(
-    const RenderContext& ctx, const std::vector<int64_t>& data,
-    std::string_view title,
-    std::string_view
-        x_axis_label) { // NOLINT(readability-convert-member-functions-to-static)
+void GlobalStats::render_bar_chart(const RenderContext& ctx,
+                                   const std::vector<int64_t>& data,
+                                   std::string_view title,
+                                   std::string_view x_axis_label,
+                                   int subtitle_y, int64_t min_divisor) {
   ctx.surface->palette({43});
   ctx.surface->fill(29);
 
-  // The original allows bars to reach at most 100 scaled units; this bound
-  // determines the scale factor (and thus the "in $X units" label).
-  constexpr int max_scaled_units = 100;
   // One scaled unit = 2 pixels in our 2x coordinate space vs. 1 in the
   // original.
   constexpr int pixels_per_scaled_unit = 2;
-  int scale = compute_scale(data.begin(), data.end(), max_scaled_units);
+  const int64_t divisor = bar_chart_divisor(data, min_divisor);
 
   constexpr int edge_offset = 6;
   views::ui::render_decorated_corners(
@@ -508,13 +508,14 @@ void GlobalStats::render_bar_chart(
 
   ts.color = 240;
   context_.font->render_text_onto(
-      *ctx.surface, compat::format("in ${} units", scale * 10),
-      ViewPoint{views::base::MAIN_PANEL_WIDTH / 2, 38}, FontFace::PIZ_NUMB, ts);
+      *ctx.surface, compat::format("in ${} units", divisor * 10),
+      ViewPoint{views::base::MAIN_PANEL_WIDTH / 2, subtitle_y},
+      FontFace::PIZ_NUMB, ts);
 
-  constexpr int x_axis_x = 38;
-  constexpr int x_axis_y = 240;
-  constexpr int y_axis_x = 14;
-  constexpr int y_axis_y = 30;
+  constexpr int x_axis_x = 36;
+  constexpr int x_axis_y = 242;
+  constexpr int y_axis_x = 12;
+  constexpr int y_axis_y = 32;
 
   // Draw axis graphics (bob frame 0 = X-axis, frame 1 = Y-axis)
   const auto& stabo = context_.bob->get("bob/stabo.bob");
@@ -530,46 +531,32 @@ void GlobalStats::render_bar_chart(
   constexpr int column_spacing = 6;
 
   constexpr std::array<uint8_t, 6> bar_colors = {9, 26, 28, 30, 31, 24};
-  constexpr std::array<int, 7> thresholds = {
-      0, 10'000, 100'000, 500'000, 1'000'000, 5'000'000, 10'000'000};
+  constexpr std::array<int64_t, 6> thresholds = {0,       10'000,    100'000,
+                                                 500'000, 1'000'000, 5'000'000};
 
   constexpr uint8_t loss_color = 23;
-  constexpr int max_loss_height = 20 * pixels_per_scaled_unit;
-  auto scaled_px = [&](int64_t v) {
-    return static_cast<int>(v / scale) * pixels_per_scaled_unit;
-  };
+  constexpr int64_t loss_bar_cap_units = 20;
+  constexpr int bar_width = 4;
 
   int x = x_start;
+  auto fill_units = [&](int64_t low, int64_t high, uint8_t color) {
+    const int top_y =
+        bottom_y - static_cast<int>(high) * pixels_per_scaled_unit;
+    const int height =
+        static_cast<int>(high - low + 1) * pixels_per_scaled_unit;
+    ctx.surface->fill_rect({x, top_y, bar_width, height}, color);
+  };
+
   for (auto value : data) {
     if (value < 0) {
-      int bar_height = std::min(scaled_px(-value), max_loss_height);
-      if (bar_height > 0) {
-        gfx::draw::line(*ctx.surface, {x, bottom_y}, {x, bottom_y + bar_height},
-                        loss_color, 4);
-      }
+      fill_units(std::max(value / divisor, -loss_bar_cap_units), 0, loss_color);
     }
     else {
-      int cur_y = bottom_y;
-      for (size_t i = 0; i < bar_colors.size(); ++i) {
-        int upper = thresholds[i + 1];
-
-        if (value < upper) {
-          // partial segment
-          int top_y = bottom_y - scaled_px(value);
-          if (cur_y > top_y) {
-            gfx::draw::line(*ctx.surface, {x, cur_y}, {x, top_y}, bar_colors[i],
-                            4);
-          }
-          break;
-        }
-
-        // full segment
-        int next_y = bottom_y - scaled_px(upper);
-        if (cur_y > next_y) {
-          gfx::draw::line(*ctx.surface, {x, cur_y}, {x, next_y}, bar_colors[i],
-                          4);
-          cur_y = next_y;
-        }
+      for (size_t i = 0; i < bar_colors.size() && value >= thresholds[i]; ++i) {
+        const int64_t upper = i + 1 < thresholds.size()
+                                  ? std::min(value, thresholds[i + 1])
+                                  : value;
+        fill_units(thresholds[i] / divisor, upper / divisor, bar_colors[i]);
       }
     }
 
@@ -583,7 +570,10 @@ void GlobalStats::render_cash_flow(const RenderContext& ctx) {
   std::vector<int64_t> weekly_dollars(
       weeks.begin(), weeks.begin() + financials.liquidity_weeks());
 
-  render_bar_chart(ctx, weekly_dollars, "liquidity", "weeks");
+  constexpr int subtitle_y = 38;
+  constexpr int64_t min_divisor = 1000;
+  render_bar_chart(ctx, weekly_dollars, "liquidity", "weeks", subtitle_y,
+                   min_divisor);
 }
 
 void GlobalStats::render_daily_profits(const RenderContext& ctx) {
@@ -595,7 +585,10 @@ void GlobalStats::render_daily_profits(const RenderContext& ctx) {
   const int days = financials.daily_profit_days();
   std::vector<int64_t> daily_dollars(history.end() - days, history.end());
 
-  render_bar_chart(ctx, daily_dollars, "daily profits", "days");
+  constexpr int subtitle_y = 42;
+  constexpr int64_t min_divisor = 100;
+  render_bar_chart(ctx, daily_dollars, "daily profits", "days", subtitle_y,
+                   min_divisor);
 }
 
 void GlobalStats::render_loans(const RenderContext& ctx) {

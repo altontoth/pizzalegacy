@@ -6,7 +6,11 @@
 
 #pragma once
 
+#include "core/events/MilestoneId.h"
 #include "core/state/TurnPresenter.h"
+#include "core/state/UIState.h"
+
+#include <optional>
 
 class GameContext;
 class GameState;
@@ -34,6 +38,9 @@ public:
                             std::function<void()> on_done) override;
   void show_winner_announcement(const MayorAwardEvent& award,
                                 std::function<void()> on_done) override;
+  void show_game_over(core::PlayerId player, GameOverCause cause,
+                      std::optional<core::events::MilestoneId> message,
+                      std::function<void()> on_done) override;
   void show_player_turn_card(core::PlayerId player, const GameDate& date,
                              std::function<void()> on_closed) override;
 

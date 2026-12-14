@@ -346,7 +346,10 @@ public:
                        std::function<void()> on_complete = nullptr);
   // Returns whether an arrest was started.
   bool check_police_events();
+  static constexpr core::CityId madrid{6};
   void bootstrap_minimal_playable_world(GameContext& context);
+  void start_quickstart_world(GameContext& context, int humans,
+                              core::CityId city);
 
   StatusHub& status() { return status_hub_; }
   const StatusHub& status() const { return status_hub_; }
@@ -375,6 +378,7 @@ public:
   // Record the milestone and show its fullscreen right away, running on_dismiss
   // once the player closes it. Shows nothing if they have already seen it.
   void deliver_milestone(core::events::MilestoneId msg_id,
+                         core::PlayerId player_id,
                          std::function<void()> on_dismiss = nullptr);
   core::newspaper::ArticleDatabase& article_database() {
     return article_database_;
@@ -383,7 +387,10 @@ public:
     return article_database_;
   }
 
+  // The one way out of the game: marks the player, closes their restaurants
+  // and shows the message and game over screen for the cause.
   void eliminate_player(core::PlayerId id, GameOverCause cause);
+  bool has_human_in_game() const;
   // Returns false if this player has already won this game.
   bool trigger_win_sequence(core::PlayerId pid);
 
@@ -537,8 +544,6 @@ private:
   // Where each human player is.
   std::array<std::optional<core::CityId>, NUMBER_OF_PLAYERS> player_city_;
   int price_update_category_{0};
-  // City whose restaurants the queued status notifications belong to.
-  std::optional<core::CityId> status_queue_city_;
   ViewPoint city_position_{ViewPoint{-1, -1}};
   std::optional<core::DistrictIndex> active_district_index_;
   // Per-player city view state, persisted across screen transitions.

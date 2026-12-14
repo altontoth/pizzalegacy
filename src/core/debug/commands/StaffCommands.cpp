@@ -627,7 +627,7 @@ static CommandDef make_staff_finish_training() {
           R"(Usage: staff finish_training [days] [player_id] [restaurant_id]
 
 Set the remaining course days for every staff member currently on a training
-course. Defaults to 1, so the course resolves on the next end-of-day tick.
+course. Defaults to 1, so the course resolves at the start of the next day.
 
 Examples:
   staff finish_training         # all on-course staff finish after one more day

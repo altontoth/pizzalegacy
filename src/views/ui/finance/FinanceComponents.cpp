@@ -6,11 +6,27 @@
 
 #include "views/ui/finance/FinanceComponents.h"
 
+#include <algorithm>
 #include <cstdlib>
+#include <ranges>
 #include "engine/FormatCompat.h"
 #include "engine/gfx/Draw.h"
 
 namespace views::ui::finance {
+
+namespace {
+constexpr int invoice_outer_border = 2;
+constexpr int invoice_inner_border = 8;
+constexpr int invoice_footer_y = 292;
+
+int visible_invoice_lines(const InvoiceConfig& config) {
+  const int bottom =
+      config.footer.empty()
+          ? config.height - invoice_outer_border - invoice_inner_border
+          : invoice_footer_y;
+  return (bottom - config.line_start_y) / config.line_spacing;
+}
+} // namespace
 
 void render_month_header(Surface& surface, FontManager& font,
                          const GameDate& date, const std::string& title,
@@ -30,16 +46,24 @@ void render_month_header(Surface& surface, FontManager& font,
                         FontFace::PIZ_NUMB, config.title_color);
 }
 
-Surface render_invoice(FontManager& font, const InvoiceConfig& config) {
+int max_invoice_scroll(const InvoiceConfig& config) {
+  return std::max(0, static_cast<int>(config.lines.size()) -
+                         visible_invoice_lines(config));
+}
+
+Surface render_invoice(FontManager& font, const InvoiceConfig& config,
+                       int first_line) {
   constexpr int COLOR_BLACK = 8;
   Surface invoice{config.width, config.height,
                   PaletteHandle{config.palette_index}, config.outer_color};
 
   ViewRect outer_box{0, 0, config.width, config.height};
-  ViewRect inner_box = outer_box.inset(2, 2);
+  ViewRect inner_box =
+      outer_box.inset(invoice_outer_border, invoice_outer_border);
   invoice.fill_rect(inner_box, config.inner_border_color);
 
-  ViewRect very_inner_box = inner_box.inset(8, 8);
+  ViewRect very_inner_box =
+      inner_box.inset(invoice_inner_border, invoice_inner_border);
   invoice.fill_rect(very_inner_box, config.background_color);
 
   const int center_x = invoice.rect().center().x;
@@ -83,7 +107,8 @@ Surface render_invoice(FontManager& font, const InvoiceConfig& config) {
 
   // Render line items
   int y = config.line_start_y;
-  for (const auto& line : config.lines) {
+  for (const auto& line : config.lines | std::views::drop(first_line) |
+                              std::views::take(visible_invoice_lines(config))) {
     bool has_label = !line.label.empty();
     bool has_value = line.value.has_value();
 
@@ -108,7 +133,8 @@ Surface render_invoice(FontManager& font, const InvoiceConfig& config) {
   }
 
   if (!config.footer.empty()) {
-    font.render_text_onto(invoice, config.footer, ViewPoint{center_x, 292},
+    font.render_text_onto(invoice, config.footer,
+                          ViewPoint{center_x, invoice_footer_y},
                           FontFace::CSTANDAR, COLOR_BLACK, TextAnchor::Middle);
   }
 

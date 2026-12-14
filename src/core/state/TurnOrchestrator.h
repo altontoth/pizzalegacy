@@ -8,14 +8,17 @@
 
 #include "core/city/MayorOffice.h"
 #include "core/common/Ids.h"
+#include "core/events/MilestoneId.h"
 #include "core/restaurant/StaffEventData.h"
 #include "core/state/EndOfDayCause.h"
 #include "core/state/InterruptionRate.h"
 #include "core/state/TurnPipeline.h"
+#include "core/state/UIState.h"
 #include "core/util/Constants.h"
 
 #include <array>
 #include <deque>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -38,6 +41,17 @@ public:
   void request_end_of_turn(EndOfDayCause cause);
   void skip_to_next_player(); // jail/holiday release: non-interactive
 
+  struct GameOverNotice {
+    core::PlayerId player;
+    GameOverCause cause;
+    std::optional<core::events::MilestoneId> message;
+  };
+  // Shows a player's game over. A step of the pipeline that eliminates someone
+  // has it shown before the next step; anywhere else it shows at once. With no
+  // human left the pipeline is cleared and the turns stop.
+  void announce_game_over(const GameOverNotice& notice);
+  bool has_pending_game_over() const { return !pending_game_overs_.empty(); }
+
   // Drain the end-of-turn pipeline until a step yields to the UI. Async
   // steps resume by calling this from their completion callback.
   void advance_pipeline();
@@ -58,24 +72,14 @@ public:
   // calendar day; also called by GameState when a city becomes active.
   void run_city_start_of_day(City& city);
 
-  // Returns true if it ran (first time of the day), false for any subsequent
-  // invocations.
-  bool begin_restaurant_day(core::CityId city, core::PlayerId player);
+  void start_restaurant_day(Restaurant& restaurant);
 
   using CityDayFlags = std::array<bool, NUMBER_OF_CITIES>;
-  using RestaurantDayFlags =
-      std::array<std::array<bool, NUMBER_OF_PLAYERS>, NUMBER_OF_CITIES>;
   [[nodiscard]] const CityDayFlags& city_start_of_day_flags() const {
     return city_start_of_day_ran_;
   }
   void city_start_of_day_flags(const CityDayFlags& flags) {
     city_start_of_day_ran_ = flags;
-  }
-  [[nodiscard]] const RestaurantDayFlags& restaurant_day_flags() const {
-    return restaurant_day_ran_;
-  }
-  void restaurant_day_flags(const RestaurantDayFlags& flags) {
-    restaurant_day_ran_ = flags;
   }
 
   // The AI gets one closure or attempted heavy attack per city per day,
@@ -121,7 +125,6 @@ public:
   // 9:00 and 13:50, as in the original.
   static int roll_inspection_block();
 
-  // Staff event dialogs deferred from EOD to the next day.
   struct DeferredStaffEvent {
     core::restaurant::StaffEventData event;
     core::RestaurantId restaurant_id;
@@ -170,7 +173,7 @@ public:
 
   void queue_manager_alert(core::RestaurantId rid, std::string message,
                            int display_block);
-  void drop_city_local_events_outside(core::CityId city);
+  void drop_events_on_departure();
   bool queue_mayor_award(const MayorAwardEvent& ev, core::PlayerId player_id);
 
   // Queue a mayor inspection and show it immediately (debug use).
@@ -228,7 +231,13 @@ private:
       const std::vector<core::RestaurantId>& restaurant_ids);
   bool is_restaurant_in_processing_scope(const Restaurant& rest,
                                          core::PlayerId owner) const;
-  void next_player();
+  [[nodiscard]] bool next_player();
+  void enter_active_players_city();
+  void drain_pipeline();
+  turn::StepResult skip_eliminated_active_player();
+  void stop_turns();
+  void show_next_game_over(bool resume_pipeline);
+  void game_over_closed(core::PlayerId player, bool resume_pipeline);
   // An event is deliverable when its restaurant belongs to the active player
   bool can_deliver_to_active_player(core::RestaurantId rid) const;
   bool can_deliver_to_active_player(const DeferredCall& call) const;
@@ -242,6 +251,7 @@ private:
   // Appends unless the player's slots are full; returns whether it fit.
   bool queue_call(const DeferredCall& call);
   bool is_call_due(const DeferredCall& call) const;
+  void drop_undelivered_calls();
 
   void show_next_deferred_staff_event();
   // Returns whether an alert was shown.
@@ -264,9 +274,6 @@ private:
   // fires
   CityDayFlags city_start_of_day_ran_{};
 
-  // Make sure we run begin_restaurant_day only once per day.
-  RestaurantDayFlags restaurant_day_ran_{};
-
   // See ai_action_taken. Cleared with the rest at the day boundary.
   CityDayFlags city_ai_action_taken_{};
 
@@ -274,6 +281,8 @@ private:
   // build_turn_pipeline() (day/turn boundary steps), drained by
   // advance_pipeline().
   std::deque<turn::Step> turn_pipeline_;
+  int pipeline_drain_depth_{0};
+  std::deque<GameOverNotice> pending_game_overs_;
   // Countdown for an active Delay step; tick_pipeline_delay() resumes the
   // pipeline at 0.
   int pipeline_delay_frames_{0};

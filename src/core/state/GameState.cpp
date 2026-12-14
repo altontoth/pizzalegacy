@@ -48,6 +48,32 @@
 #include "engine/Random.h"
 #include "engine/geom/Spaces.h"
 
+namespace {
+std::optional<core::events::MilestoneId>
+game_over_message(GameOverCause cause) {
+  using core::events::MilestoneId;
+  switch (cause) {
+  case GameOverCause::BankruptDebts:
+    return MilestoneId::NotAbleToPayDebts;
+  case GameOverCause::BankruptSuppliers:
+    return MilestoneId::NotAbleToPaySuppliers;
+  case GameOverCause::KilledByMafia:
+    return MilestoneId::CoolVinnieAndBigLuigiTakeYouForABath;
+  case GameOverCause::BankruptLoans:
+  case GameOverCause::BankruptRent:
+  case GameOverCause::PizzaTycoon:
+  case GameOverCause::MissionComplete:
+    return std::nullopt;
+  }
+  return std::nullopt;
+}
+
+void log_fullscreen(core::events::MilestoneId message, core::PlayerId player) {
+  Logger::info("[Milestone] Fullscreen {} for player {}",
+               static_cast<int>(message), player.value);
+}
+} // namespace
+
 GameState::GameState() = default;
 GameState::~GameState() = default;
 GameState& GameState::operator=(GameState&&) = default;
@@ -206,10 +232,7 @@ void GameState::deduct_staff_wages_for_restaurant(
   if (p->cash_balance().cents < 0) {
     Logger::warn("[Finance] {} - BANKRUPT after staff payment! Balance: {}",
                  p->name(), p->cash_balance());
-    deliver_milestone(core::events::MilestoneId::NotAbleToPayDebts,
-                      [this, pid = *owner_id_opt]() {
-                        eliminate_player(pid, GameOverCause::BankruptDebts);
-                      });
+    eliminate_player(p->id(), GameOverCause::BankruptDebts);
   }
 }
 
@@ -309,7 +332,11 @@ void GameState::active_city(core::CityId city_id) {
     city_initialised_[city_id.value] = true;
     initialise_city_for_ai(city);
   }
-  player_city_[active_player_.value] = city_id;
+  auto& player_city = player_city_[active_player_.value];
+  if (player_city && *player_city != city_id) {
+    turn_.drop_events_on_departure();
+  }
+  player_city = city_id;
   turn_.run_city_start_of_day(city);
 }
 
@@ -500,15 +527,16 @@ bool GameState::record_milestone(core::events::MilestoneId msg_id,
 }
 
 void GameState::deliver_milestone(core::events::MilestoneId msg_id,
+                                  core::PlayerId player_id,
                                   std::function<void()> on_dismiss) {
-  auto* player = active_player();
+  auto* player = this->player(player_id);
   if (!player) {
     return;
   }
 
-  record_milestone(msg_id, player->id());
+  record_milestone(msg_id, player_id);
 
-  if (!career_log_.claim_for_delivery(msg_id, player->id(),
+  if (!career_log_.claim_for_delivery(msg_id, player_id,
                                       time().current_date())) {
     if (on_dismiss) {
       on_dismiss();
@@ -522,16 +550,17 @@ void GameState::deliver_milestone(core::events::MilestoneId msg_id,
                                 player->is_human_controlled() &&
                                 msg_id == mission_target_->final_event();
   if (mission_complete) {
-    on_dismiss = [this, pid = player->id(),
+    on_dismiss = [this, player_id,
                   original_on_dismiss = std::move(on_dismiss)]() {
       if (original_on_dismiss) {
         original_on_dismiss();
       }
-      eliminate_player(pid, GameOverCause::MissionComplete);
+      eliminate_player(player_id, GameOverCause::MissionComplete);
     };
   }
 
   if (career_log_.has_fullscreen(msg_id)) {
+    log_fullscreen(msg_id, player_id);
     FullscreenStatusState fss{.message_id = msg_id,
                               .on_dismiss = std::move(on_dismiss)};
     ui_.push<FullscreenStatusState>(std::move(fss));
@@ -544,11 +573,33 @@ void GameState::deliver_milestone(core::events::MilestoneId msg_id,
 
 void GameState::eliminate_player(core::PlayerId id, GameOverCause cause) {
   auto* p = player(id);
-  if (!p || p->status() == PlayerStatus::Eliminated) {
+  if (!p || !p->is_in_game()) {
     return;
   }
   p->eliminate();
-  ui_.push<GameOverState>(id, cause);
+  for (auto* restaurant : restaurants_in_all_cities(id)) {
+    restaurant->close_for_business();
+  }
+
+  std::optional<core::events::MilestoneId> shown;
+  if (const auto message = game_over_message(cause)) {
+    record_milestone(*message, id);
+    if (career_log_.claim_for_delivery(*message, id, time().current_date()) &&
+        career_log_.has_fullscreen(*message)) {
+      shown = message;
+      log_fullscreen(*message, id);
+    }
+  }
+  Logger::info("[GameOver] Player {} out, cause {}", id.value,
+               static_cast<int>(cause));
+
+  turn_.announce_game_over({.player = id, .cause = cause, .message = shown});
+}
+
+bool GameState::has_human_in_game() const {
+  return std::ranges::any_of(players_, [](const auto& p) {
+    return p && p->is_human_controlled() && p->is_in_game();
+  });
 }
 
 bool GameState::process_pending_milestones() {
@@ -559,7 +610,7 @@ bool GameState::process_pending_milestones() {
 
   auto pending = career_log_.get_pending_for_player(player->id());
   for (auto msg_id : pending) {
-    deliver_milestone(msg_id);
+    deliver_milestone(msg_id, player->id());
   }
   return !pending.empty();
 }
@@ -621,7 +672,7 @@ void GameState::update(uint32_t elapsed_ms) {
   // Ahead of the world step.
   turn_presenter().tick();
 
-  if (active_player_.value < 0) {
+  if (active_player_.value < 0 || !has_human_in_game()) {
     return;
   }
 
@@ -635,7 +686,7 @@ void GameState::update(uint32_t elapsed_ms) {
   }
 
   // Time is only relevant to human players.
-  if (active_player()->is_human_controlled()) {
+  if (active_player()->is_human_controlled() && active_player()->is_in_game()) {
     pit_accumulator_us_ += elapsed_ms * 1000;
 
     // At most one interruption per update; once a dialog is up the rest of
@@ -673,7 +724,8 @@ void GameState::score_and_grant_mayor_award(MayorAwardEvent& award_event,
       int best_score = -1;
       award_event.winner_player_id = std::nullopt;
       for (int i = 0; i < pc; ++i) {
-        if (!all_players[i] || !mayor_office.fee_paid(i)) {
+        if (!all_players[i] || !all_players[i]->is_in_game() ||
+            !mayor_office.fee_paid(i)) {
           continue;
         }
         int score = 0;
@@ -693,7 +745,8 @@ void GameState::score_and_grant_mayor_award(MayorAwardEvent& award_event,
       int best_time = -1;
       award_event.winner_player_id = std::nullopt;
       for (int i = 0; i < pc; ++i) {
-        if (!all_players[i] || !mayor_office.fee_paid(i)) {
+        if (!all_players[i] || !all_players[i]->is_in_game() ||
+            !mayor_office.fee_paid(i)) {
           continue;
         }
         for (auto* rest :
@@ -711,7 +764,7 @@ void GameState::score_and_grant_mayor_award(MayorAwardEvent& award_event,
       int64_t best_score = 0;
       award_event.winner_player_id = std::nullopt;
       for (int i = 0; i < NUMBER_OF_PLAYERS; ++i) {
-        if (!all_players[i]) {
+        if (!all_players[i] || !all_players[i]->is_in_game()) {
           continue;
         }
         int64_t score = (int64_t{mayor_office.favor_score(i)} * 100) +
@@ -889,21 +942,6 @@ bool GameState::trigger_win_sequence(core::PlayerId pid) {
 void GameState::on_city_entered(core::CityId city_id, const Player& player) {
   if (auto* p = this->player(player.id())) {
     p->mark_city_visited(city_id);
-  }
-
-  // Travelling leaves behind the calls queued by the restaurants back home.
-  if (status_queue_city_ && *status_queue_city_ != city_id) {
-    status_hub_.clear_queue();
-    turn_.drop_city_local_events_outside(city_id);
-  }
-  status_queue_city_ = city_id;
-
-  // Restaurants outside the city the player woke up in start their day on
-  // arrival, as in the original. Re-entry later the same day is a no-op.
-  if (turn_.begin_restaurant_day(city_id, player.id())) {
-    for (auto* restaurant : restaurants_in_city(player.id(), city_id)) {
-      restaurant->start_of_day(*this);
-    }
   }
 
   using core::events::MilestoneId;
@@ -1138,6 +1176,9 @@ void GameState::finalize_initialization(GameContext& context) {
     }
   }
   active_player(core::PlayerId{0});
+  for (auto* restaurant : restaurants_in_city(active_player_, cfg.city_id)) {
+    turn_.start_restaurant_day(*restaurant);
+  }
 
   initializer_.reset(); // Clear after use
 }
@@ -1326,20 +1367,24 @@ void GameState::bootstrap_minimal_playable_world(GameContext& context) {
   if (!initializer_ && !restaurants_.empty()) {
     return;
   }
+  start_quickstart_world(context, 1, madrid);
+}
 
+void GameState::start_quickstart_world(GameContext& context, int humans,
+                                       core::CityId city) {
   begin_initialization();
   auto& cfg = initializer();
   cfg.mode = GameMode::QUICKSTART;
   cfg.size = init::RestaurantSize::BIG;
   cfg.difficulty = init::DifficultyLevel::PUSHOVER;
-  cfg.city_id = core::CityId{6}; // Madrid because that's where I like to start
+  cfg.city_id = city;
 
   cfg.players.resize(NUMBER_OF_PLAYERS);
   const auto company_names = init::random_company_names();
   for (int i = 0; i < NUMBER_OF_PLAYERS; ++i) {
     cfg.players[i].name = company_names[i];
     cfg.players[i].character_id = i;
-    cfg.players[i].is_human = (i == 0);
+    cfg.players[i].is_human = (i < humans);
   }
   // goes through the normal flow, pushes CityView:
   finalize_initialization(context);
@@ -1544,7 +1589,7 @@ std::vector<core::CityId> GameState::simulated_cities() const {
   std::vector<core::CityId> cities;
   for (int i = 0; i < NUMBER_OF_PLAYERS; ++i) {
     if (!players_[i] || !players_[i]->is_human_controlled() ||
-        !player_city_[i]) {
+        !players_[i]->is_in_game() || !player_city_[i]) {
       continue;
     }
     if (std::ranges::find(cities, *player_city_[i]) == cities.end()) {

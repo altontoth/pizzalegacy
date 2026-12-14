@@ -30,6 +30,11 @@ namespace views::ui::finance {
 namespace {
 constexpr ViewPoint invoice_popup_origin{74, 40};
 const InvoiceLine empty_line{.label = "", .value = std::nullopt};
+
+bool is_in_game(const GameState& gs, std::optional<core::PlayerId> player_id) {
+  const auto* player = player_id ? gs.player(*player_id) : nullptr;
+  return player && player->is_in_game();
+}
 } // namespace
 
 void show_staff_invoice_popup(GameContext& context, GameState& gs,
@@ -37,6 +42,12 @@ void show_staff_invoice_popup(GameContext& context, GameState& gs,
                               std::function<void()> after) {
   auto* rest = gs.restaurant(restaurant_id);
   if (!rest) {
+    return;
+  }
+  if (!is_in_game(gs, rest->property().owner_or_tenant())) {
+    if (after) {
+      after();
+    }
     return;
   }
 
@@ -131,6 +142,12 @@ void show_weekly_city_invoice_popup(GameContext& context, GameState& gs,
   if (!player) {
     return;
   }
+  if (!player->is_in_game()) {
+    if (on_done) {
+      on_done();
+    }
+    return;
+  }
 
   auto profits = core::finance::collect_weekly_city_profits(gs, *player);
 
@@ -175,7 +192,7 @@ void push_weekly_restaurant_reports(GameContext& context, GameState& gs,
       tail = [&context, &gs, rest_id, next = std::move(tail)]() mutable {
         auto* rest = gs.restaurant(rest_id);
         auto owner = rest ? rest->property().owner_or_tenant() : std::nullopt;
-        if (!owner) {
+        if (!is_in_game(gs, owner)) {
           if (next) {
             next();
           }

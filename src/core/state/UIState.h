@@ -172,6 +172,7 @@ enum class GameOverCause {
 struct GameOverState {
   core::PlayerId player_id;
   GameOverCause cause;
+  std::function<void()> on_done;
 };
 struct MaestroMessageState {
   std::string text;

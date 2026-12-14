@@ -780,20 +780,17 @@ RestaurantNumberMap load_restaurants(const LegacySave& save, GameState& state,
 }
 
 // The original starts the day again for the current player's restaurants when
-// a save is loaded: stock spoils once more and the manager makes the calls the
-// save doesn't keep.
+// a save is loaded: stock spoils once more, the manager makes the calls the
+// save doesn't keep and the staff events are rolled.
 void rederive_day_start(GameState& state) {
   auto* player = state.active_player();
   auto* city = state.active_city();
   if (!player || !city) {
     return;
   }
-  if (!state.turn().begin_restaurant_day(city->id(), player->id())) {
-    return;
-  }
   for (Restaurant* restaurant :
        state.restaurants_in_city(player->id(), city->id())) {
-    restaurant->start_of_day(state);
+    state.turn().start_restaurant_day(*restaurant);
   }
 }
 
@@ -1583,10 +1580,8 @@ void apply_player_finances(const LegacySave& save, int slot, Player& player) {
   // The books are set from the save once everything else is loaded.
   player.financials().ledger() = Ledger{};
 
-  const auto daily_profits = save.daily_profit_history(slot);
-  player.financials().set_daily_profit_history(
-      daily_profits, std::min(days_since_game_start(save),
-                              static_cast<int>(daily_profits.size())));
+  player.financials().set_daily_profit_history(save.daily_profit_history(slot),
+                                               save.daily_profit_days());
   player.financials().set_liquidity(save.liquidity(slot),
                                     liquidity_weeks(save));
 }

@@ -315,7 +315,7 @@ void AttackScene::begin_attack(core::item::Item weapon) {
   defender_.reset();
   if (auto owner = view_.restaurant_->property().owner_or_tenant()) {
     auto* victim = state_.player(*owner);
-    if (victim && victim->is_human_controlled()) {
+    if (victim && victim->is_human_controlled() && victim->is_in_game()) {
       const int entrance_row =
           view_.restaurant_->layout()->kitchen_entry_offset();
       const int legacy_y =
@@ -778,11 +778,7 @@ void AttackScene::run_police_arrest() {
   state_.initiate_arrest(reason, [st_ptr = &state_, attacker_id]() {
     constexpr auto milestone =
         core::events::MilestoneId::CarriedOutFirstAttackOnCompetitorsRestaurant;
-    const core::PlayerId prev =
-        st_ptr->active_player() ? st_ptr->active_player()->id() : attacker_id;
-    st_ptr->active_player(attacker_id);
-    st_ptr->deliver_milestone(milestone);
-    st_ptr->active_player(prev);
+    st_ptr->deliver_milestone(milestone, attacker_id);
   });
 }
 

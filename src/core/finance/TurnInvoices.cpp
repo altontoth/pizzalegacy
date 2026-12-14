@@ -200,6 +200,9 @@ void apply_weekly_settlement(GameState& gs, core::PlayerId player_id,
   }
   for (Restaurant* rest : restaurants) {
     gs.deduct_staff_wages_for_restaurant(rest->id());
+    if (!player->is_in_game()) {
+      return;
+    }
     if (with_electricity) {
       apply_electricity_slot_invoice(gs, *player,
                                      collect_electricity_slot_invoice(*rest));

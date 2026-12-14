@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <optional>
 #include <string>
 
@@ -15,6 +16,13 @@
 #include "engine/input/ListenerToken.h"
 #include "views/base/View.h"
 #include "views/helpers/TypewriterTextRenderer.h"
+
+struct BackgroundColors {
+  bool override_palette;
+  uint8_t fg;
+  uint8_t shadow;
+  uint8_t fill;
+};
 
 class FullscreenStatus : public View,
                          public input::InputListener,
@@ -40,8 +48,5 @@ private:
   input::ListenerToken listener_;
   std::function<void()> on_dismiss_;
   const Surface& background_;
-  uint8_t fg_color_{3};
-  uint8_t shadow_color_{20};
-  bool override_palette_{false};
-  uint8_t fill_color_{240};
+  BackgroundColors colors_;
 };

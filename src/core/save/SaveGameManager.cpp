@@ -575,7 +575,6 @@ json SaveGameManager::state_to_json(const GameState& state,
   j["active_city"] = state.active_city_id().value;
   j["city_initialised"] = state.city_initialised_flags();
   j["city_start_of_day_ran"] = state.turn().city_start_of_day_flags();
-  j["restaurant_day_ran"] = state.turn().restaurant_day_flags();
   j["city_ai_action_taken"] = state.turn().ai_action_flags();
 
   if (state.active_restaurant()) {
@@ -680,7 +679,6 @@ json SaveGameManager::state_to_json(const GameState& state,
   }
   j["restaurants"] = std::move(restaurants_array);
 
-  // Save deferred staff events (queued at EOD, delivered at 10am next day)
   {
     json staff_array = json::array();
     for (const auto& ev : state.turn().deferred_staff_events()) {
@@ -944,10 +942,6 @@ void SaveGameManager::json_to_state(const json& j, GameState& state,
   if (j.contains("city_start_of_day_ran")) {
     state.turn().city_start_of_day_flags(
         j["city_start_of_day_ran"].get<TurnOrchestrator::CityDayFlags>());
-  }
-  if (j.contains("restaurant_day_ran")) {
-    state.turn().restaurant_day_flags(
-        j["restaurant_day_ran"].get<TurnOrchestrator::RestaurantDayFlags>());
   }
   if (j.contains("city_ai_action_taken")) {
     state.turn().ai_action_flags(

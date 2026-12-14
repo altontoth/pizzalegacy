@@ -112,6 +112,8 @@ Examples:
         lines.push_back(compat::format(
             "Ever opened: {}", restaurant->ever_opened() ? "yes" : "no"));
         lines.push_back(compat::format(
+            "Open for business: {}", restaurant->wants_open() ? "yes" : "no"));
+        lines.push_back(compat::format(
             "Popularity: {}", restaurant->economy().total_popularity()));
         const auto p = restaurant->popularity();
         lines.push_back(compat::format(
